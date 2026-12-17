@@ -1,5 +1,6 @@
 import { runDcf } from "@/lib/dcf/engine";
 import { reverseDcf, scenarioValues, tornado } from "@/lib/dcf/analysis";
+import { investmentRates, rappaport } from "@/lib/dcf/rappaport";
 import { historicalMetrics } from "@/lib/dcf/defaults";
 import type { Assumptions, CompanyData, Scenario } from "@/lib/dcf/types";
 import { big, money, mult, pct } from "@/lib/format";
@@ -19,6 +20,10 @@ export function buildBrief(c: CompanyData, a: Assumptions, scenarios: Scenario[]
   const impliedGrowth = price ? reverseDcf(a, price, "revenueGrowth") : NaN;
   const impliedMargin = price ? reverseDcf(a, price, "targetMargin") : NaN;
   const T = terms(a.approach);
+  const rap = rappaport(a, v);
+  const rates = investmentRates(a);
+  const y1 = rap.years[0];
+  const yN = rap.years.at(-1);
 
   const lines = [
     `# Valuation brief: ${c.name} (${c.ticker})`,
@@ -73,6 +78,16 @@ export function buildBrief(c: CompanyData, a: Assumptions, scenarios: Scenario[]
     "",
     `## Biggest value drivers`,
     ...tor.slice(0, 4).map((t) => `- ${t.label}: ${money(t.low, ccy)} (${t.lowLabel}) to ${money(t.high, ccy)} (${t.highLabel})`),
+    "",
+    `## Rappaport shareholder value view`,
+    T.eq
+      ? `- Equity retained per $1 of new revenue: ${(rates.total * 100).toFixed(1)}¢`
+      : `- Incremental fixed capital ${(rates.fixed * 100).toFixed(1)}¢ and working capital ${(rates.working * 100).toFixed(1)}¢ per $1 of new revenue`,
+    y1 && yN
+      ? `- Threshold ${T.margin}: ${pct(y1.thresholdMargin)} in year 1 (model ${pct(y1.margin)}), ${pct(yN.thresholdMargin)} in year ${yN.year} (model ${pct(yN.margin)})`
+      : "",
+    `- Shareholder value added over ${rap.years.length} years: ${big(rap.totalSva, ccy)}; growth adds value for ${rap.valueGrowthDuration} of ${rap.years.length} years`,
+    `- Rappaport value (no growth after the forecast): ${money(rap.valuePerShare, ccy)} per share vs ${money(v.valuePerShare, ccy)} in the base DCF`,
     "",
     v.warnings.length ? `## Model warnings\n${v.warnings.map((w) => `- ${w}`).join("\n")}\n` : "",
     notes.trim() ? `## My notes\n${notes.trim()}\n` : "",

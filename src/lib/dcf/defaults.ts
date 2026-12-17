@@ -120,6 +120,8 @@ export function deriveAssumptions(c: CompanyData, approach: Approach = isFinanci
     salesToCapital = clamp(stc, 0.5, 5);
   }
 
+  const fixedCapitalShare = equityApproach ? undefined : deriveFixedCapitalShare(h, salesToCapital);
+
   const rf = c.riskFreeRate ?? DEFAULT_RF;
   const beta = clamp(num(c.beta, 1), 0.4, 2.5);
   const debt = num(last?.totalDebt) + num(last?.leaseLiabilities);
@@ -142,6 +144,7 @@ export function deriveAssumptions(c: CompanyData, approach: Approach = isFinanci
     effectiveTaxRate,
     marginalTaxRate: DEFAULT_MARGINAL_TAX,
     salesToCapital,
+    fixedCapitalShare,
     riskFreeRate: rf,
     equityRiskPremium: DEFAULT_ERP,
     beta,
@@ -160,4 +163,24 @@ export function deriveAssumptions(c: CompanyData, approach: Approach = isFinanci
     sharesOutstanding: num(c.sharesOutstanding, 1),
     midYear: true,
   };
+}
+
+/** Used when the filings don't show capex and depreciation alongside revenue growth. */
+export const DEFAULT_FIXED_CAPITAL_SHARE = 0.6;
+
+/**
+ * Rappaport's split of reinvestment. Net capex (capex minus depreciation) per $1 of revenue
+ * added over up to 3 years gives the fixed-capital rate; as a share of the total reinvestment
+ * rate (1 / sales to capital), the remainder is working capital.
+ */
+export function deriveFixedCapitalShare(h: HistoricalYear[], salesToCapital: number): number {
+  const n = h.length;
+  if (n < 2) return DEFAULT_FIXED_CAPITAL_SHARE;
+  const window = h.slice(Math.max(1, n - 3));
+  const first = h[Math.max(0, n - 4)];
+  const dRev = num(h[n - 1].revenue) - num(first.revenue);
+  if (window.some((y) => y.capex == null || y.depreciation == null) || dRev <= 0) return DEFAULT_FIXED_CAPITAL_SHARE;
+  const netCapex = window.reduce((s, y) => s + num(y.capex) - num(y.depreciation), 0);
+  const fixedRate = Math.max(0, netCapex) / dRev;
+  return clamp(fixedRate * salesToCapital, 0, 1);
 }

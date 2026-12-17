@@ -66,6 +66,9 @@ export interface Assumptions {
   // Reinvestment: each $1 of new revenue requires 1/salesToCapital of invested capital
   // (of book equity in the equity approach).
   salesToCapital: number;
+  // Rappaport's split of that reinvestment: the share that is fixed capital (capex net of
+  // depreciation); the rest is working capital. It changes no value, only how it is shown.
+  fixedCapitalShare?: number;
   // Cost of capital
   riskFreeRate: number;
   equityRiskPremium: number;
