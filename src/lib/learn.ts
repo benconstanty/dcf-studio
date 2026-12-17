@@ -263,6 +263,25 @@ export const LESSONS = {
       "It ties the cost of debt to the company's actual ability to pay, rather than a guess. A firm with thin coverage pays more to borrow and is closer to distress.",
     rule: "Coverage below about 2.5× (BB or lower) is junk territory for a large company.",
   },
+  macroRegime: {
+    title: "Market regime",
+    what: "Liquidity indicators (net liquidity, M2, fed funds, the 2-year against fed funds, real yields, credit spreads, financial conditions, the dollar) and growth indicators (jobless claims, the Sahm rule, industrial production, copper/gold) each vote on their 3-month direction. The tallies place the market in one of four quadrants.",
+    think:
+      "Druckenmiller's first question is liquidity: the Fed and credit move the overall market more than earnings do. The quadrant tells you which groups have tended to lead and how much risk the backdrop supports.",
+    rule: "Easing liquidity with rising growth is the friendliest mix; tightening with slowing growth is when he cuts exposure.",
+  },
+  timingSetup: {
+    title: "Timing setup",
+    what: "Five yes/no checks: liquidity easing, the sector leading or favoured by the regime, the stock in an uptrend, the stock beating the market, and EPS estimates rising over 90 days.",
+    think: "Valuation says what to own; the setup says when. Druckenmiller sizes up when the story, the macro and the price action agree, and stays small when they don't.",
+    rule: "4–5 of 5 is a strong setup; 0–2 means wait or keep the position small.",
+  },
+  forward18m: {
+    title: "18 months out",
+    what: "Next fiscal year's EPS times the P/E you expect the market to pay in 18 months, then discounted back at the cost of equity.",
+    think: "\"Never invest in the present.\" Markets price where earnings are heading, so picture the stock 18 months ahead and ask what it will trade at then.",
+    rule: "Compare it with the DCF: far above means you are counting on the multiple, not the cash flows.",
+  },
   piotroski: {
     title: "Piotroski F-score",
     what: "Nine pass/fail tests on profitability, leverage, liquidity and efficiency, comparing the latest year with the one before. One point per pass.",
@@ -690,10 +709,57 @@ export const TOUR: TourStep[] = [
 ];
 
 /** Bump when the walkthrough below changes, so the What's new button pulses again. */
-export const WHATS_NEW_VERSION = "2026-12-frameworks";
+export const WHATS_NEW_VERSION = "2026-12-macro";
 
 /** A walkthrough of the frameworks added in December 2026, in the order you'd use them. */
 export const WHATS_NEW: TourStep[] = [
+  {
+    title: "New: Macro & Timing, the Druckenmiller lens",
+    body:
+      "The DCF says what a business is worth. Druckenmiller asks two more questions: is liquidity with you, and what will the market pay 18 months from now? The new Macro & Timing tab answers both, then helps you size the position and set the exit. Six stops, then the earlier frameworks tour. Use ← and →.",
+  },
+  {
+    target: "tab-macro",
+    tab: "macro",
+    title: "The Macro & Timing tab",
+    body: "Under Timing. Market first, then this stock, then the trade, in the order he thinks.",
+  },
+  {
+    target: "macro-regime",
+    tab: "macro",
+    lesson: "macroRegime",
+    title: "Market regime",
+    body:
+      "Each liquidity and growth indicator votes on its 3-month direction. The tally places the market in a quadrant and lists the groups that tend to lead there. The cards below show every input, its source and its date.",
+  },
+  {
+    target: "macro-stock",
+    tab: "macro",
+    title: "Is price confirming?",
+    body:
+      "Trend against the 50 and 200-day averages, relative strength against the S&P 500 and the sector ETF, and which way EPS estimates have moved in 90 days. He weighs the change in estimates more than the P/E.",
+  },
+  {
+    target: "macro-forward",
+    tab: "macro",
+    lesson: "forward18m",
+    title: "18 months out",
+    body: "Next year's EPS times the multiple you expect then, discounted back. Compare it with the DCF to see whether you are counting on cash flows or on the multiple.",
+  },
+  {
+    target: "macro-trade",
+    tab: "macro",
+    lesson: "timingSetup",
+    title: "Setup, size and exit",
+    body:
+      "Five checks, a conviction score, a starting size scaled by volatility and setup, and the price where the thesis is wrong. Below sit rate sensitivity and the next catalysts. All of it goes into the Brief for Claude.",
+  },
+  {
+    target: "score-timing",
+    lesson: "timingSetup",
+    title: "Timing on the scorecard",
+    body: "The scorecard's new tile shows how many setup checks line up, with the current regime. Click it to open the tab.",
+  },
   {
     title: "What's new: the frameworks around the DCF",
     body:

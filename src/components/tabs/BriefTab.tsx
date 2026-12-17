@@ -5,6 +5,8 @@ import { Panel } from "../ui";
 import { useModel } from "@/lib/store";
 import { buildBrief } from "@/lib/brief";
 import type { Assumptions, CompanyData } from "@/lib/dcf/types";
+import { useMacro } from "./MacroTab";
+import { useTiming } from "./StockTiming";
 
 export function BriefTab({ c, a, price }: { c: CompanyData; a: Assumptions; price: number | null }) {
   const scenarios = useModel((s) => s.scenarios);
@@ -13,7 +15,9 @@ export function BriefTab({ c, a, price }: { c: CompanyData; a: Assumptions; pric
   const story = useModel((s) => s.story);
   const journal = useModel((s) => s.journal);
   const [copied, setCopied] = useState(false);
-  const brief = buildBrief(c, a, scenarios, price, notes, story, journal);
+  const { data: macro } = useMacro();
+  const { data: timing } = useTiming(c.ticker, c.sector);
+  const brief = buildBrief(c, a, scenarios, price, notes, story, journal, { macro, stock: timing });
 
   const copy = async () => {
     try {

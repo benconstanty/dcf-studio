@@ -1,5 +1,6 @@
 import { sma, type Point } from "./series";
 import { trailingReturn } from "./regime";
+import { annualVol } from "./trade";
 
 /** This stock's timing read: trend, relative strength, estimate revisions and catalysts. */
 
@@ -19,6 +20,8 @@ export interface Trend {
   r6m: number | null;
   r12m: number | null;
   verdict: "Uptrend" | "Downtrend" | "Mixed";
+  /** Annualised volatility of daily returns over about six months. */
+  vol: number | null;
   /** Weekly closes over the last year, for the chart, with the 200-day average where known. */
   chart: { d: string; price: number; sma200: number | null }[];
 }
@@ -123,6 +126,7 @@ export function trendFrom(closes: Point[]): Trend | null {
     r6m: trailingReturn(closes, 126),
     r12m: trailingReturn(closes, 252),
     verdict,
+    vol: annualVol(vals),
     chart,
   };
 }

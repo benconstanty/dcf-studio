@@ -12,3 +12,14 @@ describe("brief", () => {
       expect(b).toContain(s);
   });
 });
+
+describe("macro and timing in the brief", () => {
+  it("adds the section with rate sensitivity and the trade", () => {
+    const a = deriveAssumptions(DEMO_COMPANY);
+    const b = buildBrief(DEMO_COMPANY, a, defaultScenarios(), DEMO_COMPANY.price, "", { moat: [], forces: {}, conviction: 4, stopPrice: 70 }, [], { macro: null, stock: null });
+    expect(b).toMatch(/## Macro and timing/);
+    expect(b).toMatch(/Rate sensitivity:/);
+    expect(b).toMatch(/My conviction: 4 of 5/);
+    expect(b).toMatch(/My exit line:/);
+  });
+});

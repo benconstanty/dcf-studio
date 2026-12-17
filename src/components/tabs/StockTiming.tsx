@@ -5,7 +5,9 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { Panel, Stat, chartColors, tooltipStyle } from "../ui";
 import { money, pct } from "@/lib/format";
 import { rateSensitivity } from "@/lib/macro/rates";
-import type { Assumptions } from "@/lib/dcf/types";
+import type { Assumptions, CompanyData } from "@/lib/dcf/types";
+import { useMacro } from "./MacroTab";
+import { TradePanel } from "./TradePanel";
 import type { Relative, TimingData } from "@/lib/macro/timing";
 
 const cache = new Map<string, TimingData>();
@@ -94,8 +96,20 @@ function RateSensitivityPanel({ a, currency, price }: { a: Assumptions; currency
   );
 }
 
-export function StockTiming({ ticker, sector, a, price, currency }: { ticker: string; sector?: string; a: Assumptions; price: number | null; currency: string }) {
+export function StockTiming({
+  c,
+  a,
+  price,
+  value,
+}: {
+  c: CompanyData;
+  a: Assumptions;
+  price: number | null;
+  value: number;
+}) {
+  const { ticker, sector, currency } = c;
   const { data, error } = useTiming(ticker, sector);
+  const { data: macro } = useMacro();
   const t = data?.trend;
   const rev = data?.revisions;
   const fy = rev?.periods.find((p) => p.period === "0y") ?? rev?.periods[0];
@@ -206,6 +220,8 @@ export function StockTiming({ ticker, sector, a, price, currency }: { ticker: st
           </p>
         </Panel>
       )}
+
+      <TradePanel c={c} a={a} price={price} value={value} macro={macro} timing={data} />
 
       <RateSensitivityPanel a={a} currency={currency} price={price} />
 

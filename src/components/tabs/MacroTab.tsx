@@ -149,7 +149,7 @@ function RegimePanel({ m, sector }: { m: MacroSnapshot; sector?: string }) {
   const inFavour = mine ? r.favoured.includes(mine) : null;
   const meter = (score: number, votes: number) => (votes ? `${score > 0 ? "+" : score < 0 ? "−" : ""}${Math.abs(score)} of ${votes}` : "no data");
   return (
-    <Panel title="Market regime" note="Liquidity first, then growth: the order Druckenmiller reads them" tour="macro-regime">
+    <Panel title="Market regime" info="macroRegime" note="Liquidity first, then growth: the order Druckenmiller reads them" tour="macro-regime">
       <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_220px]">
         <div>
           <p className="text-[20px] font-semibold leading-snug">{r.name}</p>
