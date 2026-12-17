@@ -11,6 +11,12 @@ Value any US-listed stock in minutes. Type a ticker and DCF Studio reads up to t
 - **Sensitivity tables**: WACC × terminal growth, growth × margin, WACC × exit multiple.
 - **Market-implied (reverse DCF)**: the growth, margin or discount rate that today's price implies.
 - **Value drivers and Monte Carlo**: a tornado of one-at-a-time swings and a simulated range of outcomes.
+- **Scorecard**: implied return vs hurdle, buy-below price at your margin of safety, earnings quality, synthetic credit rating, multiple vs history, you vs the Street, base rate, ROIC vs WACC.
+- **Multiples & Street**: today vs the stock's own 10-year range and its peers, the multiples your DCF implies, and analyst consensus vs your model.
+- **Quality**: Piotroski F-score, Altman Z, Beneish M, accruals and cash conversion, and a Damodaran synthetic rating that sets the cost of debt.
+- **Returns & capital**: economic profit (reported and forecast), incremental ROIC, capital allocation, dilution, and ROIC with R&D capitalised.
+- **Story**: Mauboussin base rates for your growth, a market size check, moat and five forces, thesis and kill criteria, and a decision journal.
+- **What's new tour** walks through all of the above.
 - **Brief for Claude**: one click copies a structured markdown brief (history, assumptions, scenarios, implied expectations, your notes) to paste into Claude and build the investment narrative.
 - Models save automatically in your browser. No account, no database.
 
@@ -49,7 +55,9 @@ Open `/t/DEMO` for a fictional sample company that works offline.
 ## Methodology notes
 
 - FCFF = NOPAT − reinvestment, where reinvestment = Δrevenue ÷ sales-to-capital.
-- No tax is charged on operating losses (there is no NOL schedule yet).
+- Tax-loss carryforwards shelter profits; forecast losses add to the balance. The default is the gross NOL from the latest 10-K.
+- The model starts from trailing-twelve-month figures (latest 10-K plus 10-Q year-to-date, minus the prior year-to-date) when available.
+- Unvested RSUs and in-the-money options (treasury stock method) are added to the share count. Stock pay is expensed in EBIT, so future dilution is not projected on top.
 - Perpetuity terminal FCFF = NOPAT₍N+1₎ × (1 − g ÷ ROIC_terminal), discounted at (WACC − g).
 - With mid-year discounting, explicit flows are discounted at t − 0.5 and the perpetuity value at N − 0.5; an exit-multiple value is discounted at N.
 - Equity value = EV + cash − debt (incl. leases) − minority interest + other adjustments.

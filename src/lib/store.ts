@@ -219,10 +219,13 @@ export const useUi = create<{
   tab: TabId;
   setTab: (t: TabId) => void;
   tourOpen: boolean;
-  setTourOpen: (o: boolean) => void;
+  /** "full": the analyst's workflow. "new": a walkthrough of the latest additions. */
+  tourKind: "full" | "new";
+  setTourOpen: (o: boolean, kind?: "full" | "new") => void;
 }>((set) => ({
   tab: "model",
   setTab: (tab) => set({ tab }),
   tourOpen: false,
-  setTourOpen: (tourOpen) => set({ tourOpen }),
+  tourKind: "full",
+  setTourOpen: (tourOpen, kind) => set(kind ? { tourOpen, tourKind: kind } : { tourOpen }),
 }));

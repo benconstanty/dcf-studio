@@ -1,12 +1,42 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, ArrowRight, GraduationCap, MousePointerClick, X } from "lucide-react";
-import { LESSONS, TOUR, type Lesson } from "@/lib/learn";
+import { ArrowLeft, ArrowRight, GraduationCap, MousePointerClick, Sparkles, X } from "lucide-react";
+import { LESSONS, TOUR, WHATS_NEW, WHATS_NEW_VERSION, type Lesson } from "@/lib/learn";
 import { useUi } from "@/lib/store";
 
 const SEEN_KEY = "dcf:tourSeen";
 const PAD = 6;
+
+const NEW_KEY = `dcf:whatsNew:${WHATS_NEW_VERSION}`;
+
+/** Opens the walkthrough of the latest additions. Pulses until you've opened it once. */
+export function WhatsNewButton() {
+  const setTourOpen = useUi((s) => s.setTourOpen);
+  const [seen, setSeen] = useState(true);
+  useEffect(() => {
+    try {
+      setSeen(localStorage.getItem(NEW_KEY) === "1");
+    } catch {}
+  }, []);
+  return (
+    <button
+      data-whats-new
+      onClick={() => {
+        setTourOpen(true, "new");
+        setSeen(true);
+        try {
+          localStorage.setItem(NEW_KEY, "1");
+        } catch {}
+      }}
+      className="relative inline-flex shrink-0 items-center gap-2 rounded-[3px] bg-brass px-2.5 py-1.5 text-[12.5px] font-semibold text-[#111] hover:opacity-90"
+    >
+      <Sparkles className="size-4" aria-hidden />
+      <span className="hidden sm:inline">What&apos;s new</span>
+      {!seen && <span className="absolute -right-1 -top-1 size-2.5 animate-pulse rounded-full bg-up ring-2 ring-paper" aria-hidden />}
+    </button>
+  );
+}
 
 export function TourButton() {
   const setTourOpen = useUi((s) => s.setTourOpen);
@@ -19,7 +49,7 @@ export function TourButton() {
   return (
     <button
       onClick={() => {
-        setTourOpen(true);
+        setTourOpen(true, "full");
         setSeen(true);
         try {
           localStorage.setItem(SEEN_KEY, "1");
@@ -43,6 +73,8 @@ type Rect = { top: number; left: number; width: number; height: number };
 export function Tour() {
   const setTourOpen = useUi((s) => s.setTourOpen);
   const setTab = useUi((s) => s.setTab);
+  const kind = useUi((s) => s.tourKind);
+  const STEPS = kind === "new" ? WHATS_NEW : TOUR;
   const [i, setI] = useState(0);
   const [rect, setRect] = useState<Rect | null>(null);
   const [vw, setVw] = useState(1200);
@@ -50,8 +82,8 @@ export function Tour() {
   const card = useRef<HTMLDivElement>(null);
   const [cardH, setCardH] = useState(260);
   const [more, setMore] = useState(true);
-  const step = TOUR[i];
-  const last = i === TOUR.length - 1;
+  const step = STEPS[i];
+  const last = i === STEPS.length - 1;
   const lesson: Lesson | undefined = step.lesson ? LESSONS[step.lesson] : undefined;
 
   const close = useCallback(() => setTourOpen(false), [setTourOpen]);
@@ -188,14 +220,14 @@ export function Tour() {
       >
         <div className="mb-3 flex items-center justify-between gap-3">
           <span className="num text-[11px] text-faint">
-            {String(i + 1).padStart(2, "0")} / {String(TOUR.length).padStart(2, "0")}
+            {String(i + 1).padStart(2, "0")} / {String(STEPS.length).padStart(2, "0")}
           </span>
           <button onClick={close} aria-label="Close tour" className="text-faint hover:text-ink">
             <X className="size-4" aria-hidden />
           </button>
         </div>
         <div className="mb-3 h-[2px] w-full bg-rule">
-          <div className="h-full bg-brass transition-all" style={{ width: `${((i + 1) / TOUR.length) * 100}%` }} />
+          <div className="h-full bg-brass transition-all" style={{ width: `${((i + 1) / STEPS.length) * 100}%` }} />
         </div>
         <h2 id="tour-title" className="text-[15px] font-bold leading-snug text-ink">
           {step.title}

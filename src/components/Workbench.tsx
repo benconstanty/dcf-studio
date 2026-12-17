@@ -14,7 +14,7 @@ import { isFinancial } from "@/lib/dcf/defaults";
 import { TickerSearch } from "./TickerSearch";
 import { ThemeToggle } from "./ThemeToggle";
 import { InfoTip } from "./InfoTip";
-import { Tour, TourButton } from "./Tour";
+import { Tour, TourButton, WhatsNewButton } from "./Tour";
 import { ValuationCard } from "./ValuationCard";
 import { AssumptionsPanel } from "./AssumptionsPanel";
 import { FollowButton, WatchlistLink } from "./FollowButton";
@@ -141,6 +141,7 @@ export function Workbench({ ticker }: { ticker: string }) {
             <TickerSearch />
           </div>
           <WatchlistLink />
+          {status === "ready" && <WhatsNewButton />}
           {status === "ready" && <TourButton />}
           <ThemeToggle />
         </div>
@@ -200,6 +201,7 @@ function Ready() {
   const tab = useUi((s) => s.tab);
   const setTab = useUi((s) => s.setTab);
   const tourOpen = useUi((s) => s.tourOpen);
+  const tourKind = useUi((s) => s.tourKind);
 
   // Terminal-style shortcuts: number keys switch views when you're not typing.
   useEffect(() => {
@@ -238,7 +240,7 @@ function Ready() {
 
   return (
     <main className="mx-auto max-w-[1440px] px-4 pb-24 sm:px-6">
-      {tourOpen && <Tour />}
+      {tourOpen && <Tour key={tourKind} />}
       {/* Identity + headline value */}
       <section className="grid gap-6 pt-8 lg:grid-cols-[1fr_auto] lg:items-end">
         <div className="min-w-0">

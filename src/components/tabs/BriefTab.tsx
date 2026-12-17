@@ -10,8 +10,10 @@ export function BriefTab({ c, a, price }: { c: CompanyData; a: Assumptions; pric
   const scenarios = useModel((s) => s.scenarios);
   const notes = useModel((s) => s.notes);
   const setNotes = useModel((s) => s.setNotes);
+  const story = useModel((s) => s.story);
+  const journal = useModel((s) => s.journal);
   const [copied, setCopied] = useState(false);
-  const brief = buildBrief(c, a, scenarios, price, notes);
+  const brief = buildBrief(c, a, scenarios, price, notes, story, journal);
 
   const copy = async () => {
     try {

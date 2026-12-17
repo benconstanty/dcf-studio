@@ -68,12 +68,12 @@ export function QualityTab({ c, a, x }: { c: CompanyData; a: Assumptions; x: Ins
               <p className="text-[13px] text-muted">For a bank or broker, interest is an operating cost, so coverage ratios don&apos;t rate its credit. Use regulatory capital ratios instead.</p>
             ) : x.rating ? (
               <>
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                   <Stat label="Rating" value={x.rating.rating} sub={x.rating.note} />
                   <Stat label="Interest coverage" value={Number.isFinite(x.rating.coverage) ? mult(x.rating.coverage) : "No debt"} sub="EBIT ÷ interest" />
                   <Stat label="Default spread" value={pct(x.rating.spread, 2)} sub={`Cost of debt ${pct(synthCost, 2)}`} />
                 </div>
-                <div className="mt-4 grid grid-cols-3 gap-4">
+                <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
                   <Stat label="Net debt / EBITDA" value={mult(x.lev?.netDebtToEbitda)} sub={`Net debt ${big(x.lev?.netDebt, ccy)}`} />
                   <Stat label="Current ratio" value={mult(x.lev?.currentRatio, 2)} />
                   <Stat label="Debt / equity" value={mult(x.lev?.debtToEquity, 2)} />
