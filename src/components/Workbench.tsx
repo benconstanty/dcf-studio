@@ -37,6 +37,7 @@ import { QualityTab } from "./tabs/QualityTab";
 import { ReturnsTab } from "./tabs/ReturnsTab";
 import { StoryTab } from "./tabs/StoryTab";
 import { MacroTab } from "./tabs/MacroTab";
+import { StockTiming } from "./tabs/StockTiming";
 import { Scorecard } from "./Scorecard";
 import { insights } from "@/lib/insights";
 import type { TabId } from "@/lib/learn";
@@ -466,7 +467,11 @@ function Ready() {
           {tab === "multiples" && <MultiplesTab c={c} x={x} price={price} />}
           {tab === "quality" && <QualityTab c={c} a={liveA} x={x} />}
           {tab === "returns" && <ReturnsTab c={c} v={v} x={x} />}
-          {tab === "macro" && <MacroTab sector={c.sector} />}
+          {tab === "macro" && (
+            <MacroTab sector={c.sector}>
+              <StockTiming ticker={c.ticker} sector={c.sector} a={liveA} price={price} currency={c.currency} />
+            </MacroTab>
+          )}
           {tab === "story" && <StoryTab c={c} a={liveA} v={v} x={x} price={price} weighted={sv.weighted} />}
           {tab === "brief" && <BriefTab c={c} a={liveA} price={price} />}
         </div>

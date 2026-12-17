@@ -120,3 +120,59 @@ describe("sector strength", () => {
     expect(sectorEtf(undefined)).toBeNull();
   });
 });
+
+import { nextFomc, relativeTo, revisionsFrom, trendFrom } from "./timing";
+
+describe("stock timing", () => {
+  const up = daily("2025-01-01", 300, (i) => 100 * 1.002 ** i);
+  const down = daily("2025-01-01", 300, (i) => 100 * 0.998 ** i);
+  it("calls an uptrend and a downtrend", () => {
+    const t = trendFrom(up)!;
+    expect(t.verdict).toBe("Uptrend");
+    expect(t.fromHigh).toBeCloseTo(0, 10);
+    expect(t.vs200).toBeGreaterThan(0);
+    expect(trendFrom(down)!.verdict).toBe("Downtrend");
+    expect(t.chart.length).toBeGreaterThan(30);
+    expect(t.chart.length).toBeLessThan(60);
+  });
+  it("measures relative strength", () => {
+    expect(relativeTo(up, down, "SPY")!.verdict).toBe("Leading");
+    expect(relativeTo(down, up, "SPY")!.verdict).toBe("Lagging");
+  });
+  it("reads estimate revisions", () => {
+    const r = revisionsFrom([
+      { period: "0q", epsTrend: { current: 1.1, "30daysAgo": 1.0, "90daysAgo": 1.0 } },
+      { period: "0y", epsTrend: { current: 5.5, "7daysAgo": 5.5, "30daysAgo": 5.3, "60daysAgo": 5.2, "90daysAgo": 5.0 }, epsRevisions: { upLast30days: 12, downLast30days: 1 } },
+      { period: "+1y", epsTrend: { current: 6.0, "90daysAgo": 6.0 } },
+      { period: "+5y", epsTrend: { current: 0.1 } },
+    ])!;
+    expect(r.periods.map((p) => p.period)).toEqual(["0q", "0y", "+1y"]);
+    expect(r.periods[1].chg90).toBeCloseTo(0.1, 10);
+    expect(r.periods[1].up30).toBe(12);
+    expect(r.verdict).toBe("Rising"); // fiscal years only: (10% + 0%) / 2
+    expect(revisionsFrom([])).toBeNull();
+  });
+  it("finds the next FOMC decision", () => {
+    expect(nextFomc("2026-12-17")).toBe("2027-01-27");
+    expect(nextFomc("2027-01-27")).toBe("2027-01-27");
+  });
+});
+
+import { rateSensitivity, shiftRates } from "./rates";
+import { DEMO_COMPANY } from "@/lib/demo";
+import { deriveAssumptions } from "@/lib/dcf/defaults";
+
+describe("rate sensitivity", () => {
+  const a = deriveAssumptions(DEMO_COMPANY);
+  it("loses value when rates rise", () => {
+    const r = rateSensitivity(a);
+    expect(r.rows.map((x) => x.shift)).toEqual([-0.01, -0.005, 0, 0.005, 0.01]);
+    expect(r.rows[0].value).toBeGreaterThan(r.rows[2].value);
+    expect(r.rows[4].value).toBeLessThan(r.rows[2].value);
+    expect(r.duration).toBeGreaterThan(0);
+  });
+  it("moves a typed-in WACC too", () => {
+    expect(shiftRates({ ...a, waccOverride: 0.09 }, 0.01).waccOverride).toBeCloseTo(0.1, 10);
+    expect(shiftRates(a, 0.01).waccOverride).toBeNull();
+  });
+});
