@@ -83,8 +83,14 @@ const TAGS = {
     "ifrs-full:CashAndCashEquivalents",
   ],
   shortTermInvestments: ["ShortTermInvestments", "MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent"],
-  longTermDebt: ["LongTermDebtNoncurrent", "LongTermDebt", "ifrs-full:NoncurrentPortionOfNoncurrentBorrowings"],
-  currentDebt: ["LongTermDebtCurrent", "DebtCurrent", "ifrs-full:CurrentPortionOfNoncurrentBorrowings"],
+  // Some issuers (Coca-Cola, for one) tag debt only with the "...AndCapitalLeaseObligations" concepts.
+  longTermDebt: [
+    "LongTermDebtNoncurrent",
+    "LongTermDebt",
+    "LongTermDebtAndCapitalLeaseObligations",
+    "ifrs-full:NoncurrentPortionOfNoncurrentBorrowings",
+  ],
+  currentDebt: ["LongTermDebtCurrent", "DebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent", "ifrs-full:CurrentPortionOfNoncurrentBorrowings"],
   shortTermBorrowings: ["ShortTermBorrowings", "CommercialPaper", "ifrs-full:ShorttermBorrowings"],
   leases: ["OperatingLeaseLiability", "ifrs-full:LeaseLiabilities"],
   leasesNoncurrent: ["OperatingLeaseLiabilityNoncurrent"],
