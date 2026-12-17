@@ -214,3 +214,36 @@ export interface Scenario {
   probability: number;
   shifts: ScenarioShifts;
 }
+
+export type ForceLevel = "low" | "medium" | "high";
+export const FORCES = ["rivalry", "newEntrants", "substitutes", "buyers", "suppliers"] as const;
+export type Force = (typeof FORCES)[number];
+export const MOAT_SOURCES = ["switchingCosts", "networkEffects", "intangibles", "costAdvantage", "efficientScale"] as const;
+export type MoatSource = (typeof MOAT_SOURCES)[number];
+
+/** Your qualitative view, saved with the model and sent with the brief. */
+export interface Story {
+  /** Total addressable market today, in the reporting currency. */
+  tam?: number;
+  tamGrowth?: number;
+  moat: MoatSource[];
+  moatWidth?: "none" | "narrow" | "wide";
+  forces: Partial<Record<Force, ForceLevel>>;
+  management?: "poor" | "average" | "strong";
+  thesis?: string;
+  risks?: string;
+  /** What would make you sell or admit you were wrong. */
+  killCriteria?: string;
+}
+
+/** A dated snapshot for the decision journal. */
+export interface JournalEntry {
+  id: string;
+  date: string; // ISO
+  price: number | null;
+  value: number;
+  weighted: number;
+  impliedReturn: number | null;
+  note: string;
+  assumptions: Pick<Assumptions, "revenueGrowth" | "targetMargin" | "terminalGrowth">;
+}

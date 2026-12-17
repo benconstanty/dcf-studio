@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { defaultScenarios } from "@/lib/dcf/analysis";
 import { deriveAssumptions } from "@/lib/dcf/defaults";
 import { dataBase, restoreAssumptions, type DataKey } from "@/lib/restore";
-import type { Approach, Assumptions, CompanyData, Scenario, ScenarioShifts } from "@/lib/dcf/types";
+import type { Approach, Assumptions, CompanyData, JournalEntry, Scenario, ScenarioShifts, Story } from "@/lib/dcf/types";
 import type { TabId } from "@/lib/learn";
 
 export interface SavedModel {
@@ -16,7 +16,11 @@ export interface SavedModel {
   savedAt: string;
   /** The data values (shares, cash, debt…) the model was built on, to tell your own entries from data. */
   base?: Partial<Pick<Assumptions, DataKey>>;
+  story?: Story;
+  journal?: JournalEntry[];
 }
+
+export const EMPTY_STORY: Story = { moat: [], forces: {} };
 
 interface ModelState {
   company: CompanyData | null;
@@ -27,6 +31,11 @@ interface ModelState {
   /** True once you type a price: live updates then leave it alone until you go back to market. */
   priceManual: boolean;
   notes: string;
+  story: Story;
+  journal: JournalEntry[];
+  setStory: (patch: Partial<Story>) => void;
+  addJournal: (e: JournalEntry) => void;
+  removeJournal: (id: string) => void;
   /** Load fresh company data. With `refresh`, a price you typed is kept. */
   load: (c: CompanyData, opts?: { refresh?: boolean }) => void;
   set: (patch: Partial<Assumptions>) => void;
@@ -75,6 +84,8 @@ function persist(s: ModelState) {
       notes: s.notes,
       savedAt: new Date().toISOString(),
       base: dataBase(s.defaults),
+      story: s.story,
+      journal: s.journal,
     };
     localStorage.setItem(KEY(s.company.ticker), JSON.stringify(m));
   } catch {
@@ -90,6 +101,20 @@ export const useModel = create<ModelState>((set, get) => ({
   price: null,
   priceManual: false,
   notes: "",
+  story: EMPTY_STORY,
+  journal: [],
+  setStory: (patch) => {
+    set({ story: { ...get().story, ...patch } });
+    persist(get());
+  },
+  addJournal: (e) => {
+    set({ journal: [e, ...get().journal] });
+    persist(get());
+  },
+  removeJournal: (id) => {
+    set({ journal: get().journal.filter((x) => x.id !== id) });
+    persist(get());
+  },
   load: (c, opts) => {
     let saved: SavedModel | null = null;
     try {
@@ -109,6 +134,8 @@ export const useModel = create<ModelState>((set, get) => ({
       price: keepPrice ? get().price : (c.price ?? saved?.price ?? null),
       priceManual: !!keepPrice,
       notes: saved?.notes ?? "",
+      story: { ...EMPTY_STORY, ...saved?.story },
+      journal: saved?.journal ?? [],
     });
     // Rewrite the save on its new data basis so later loads tell your entries from data.
     if (saved) persist(get());
@@ -173,7 +200,16 @@ export const useModel = create<ModelState>((set, get) => ({
       localStorage.removeItem(KEY(company.ticker));
     } catch {}
     const defaults = deriveAssumptions(company);
-    set({ defaults, assumptions: defaults, scenarios: defaultScenarios(), price: company.price, priceManual: false, notes: "" });
+    set({
+      defaults,
+      assumptions: defaults,
+      scenarios: defaultScenarios(),
+      price: company.price,
+      priceManual: false,
+      notes: "",
+    });
+    // Your qualitative view and journal are not assumptions: keep them.
+    if (get().story.moat.length || get().journal.length || Object.keys(get().story).length > 2) persist(get());
   },
 }));
 
