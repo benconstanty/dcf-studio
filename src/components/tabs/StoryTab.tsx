@@ -102,7 +102,7 @@ export function StoryTab({
             onChange={(g) => setStory({ tamGrowth: g })}
           />
           {share != null && last ? (
-            <div className="mt-3 grid grid-cols-3 gap-4">
+            <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
               <Stat label="Share today" value={pct(shareNow)} />
               <Stat label={`Market in year ${n}`} value={big(tamN, ccy)} />
               <Stat label={`Share in year ${n}`} value={pct(share)} tone={share > 0.3 ? "down" : undefined} sub={share > 0.3 ? "Dominant: is that credible?" : undefined} />

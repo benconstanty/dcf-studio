@@ -628,6 +628,13 @@ export const TOUR: TourStep[] = [
       "The base-case value next to the price gives your margin of safety. On the rail, price is the dark line and your estimates are in orange.",
   },
   {
+    target: "scorecard",
+    lesson: "scorecard",
+    title: "The rapid read",
+    body:
+      "The scorecard asks the questions an analyst asks first: what return does the price offer, can you trust the numbers, can the company pay its debts, how is it priced against its history and the Street, and how often has anyone grown this fast. Each tile opens its tab.",
+  },
+  {
     target: "tab-scenarios",
     tab: "scenarios",
     lesson: "scenarios",
@@ -678,6 +685,202 @@ export const TOUR: TourStep[] = [
     title: "You've built a DCF like an analyst",
     body:
       "Price first, business second, drivers third, risk fourth, then test against the market. The ⓘ marks next to every input stay on, and you can restart this tour from the top bar at any time.",
+  },
+];
+
+/** Bump when the walkthrough below changes, so the What's new button pulses again. */
+export const WHATS_NEW_VERSION = "2026-12-frameworks";
+
+/** A walkthrough of the frameworks added in December 2026, in the order you'd use them. */
+export const WHATS_NEW: TourStep[] = [
+  {
+    title: "What's new: the frameworks around the DCF",
+    body:
+      "The DCF core was already strong. This update adds what professionals check around it: trailing-twelve-month data, expected return and margin of safety, earnings-quality and distress scores, a synthetic credit rating, multiples against history and peers, Street consensus, economic profit, capital allocation, base rates, and a place for your qualitative view and decisions. About 25 short stops. Use ← and →.",
+  },
+  {
+    target: "headline",
+    lesson: "ttm",
+    title: "Fresher numbers: TTM",
+    body:
+      "The model now starts from the trailing twelve months when the company has filed 10-Qs since its annual report: revenue, margin and the latest balance sheet. The top bar says HIST 10Y + TTM when it's in use.",
+  },
+  {
+    target: "scorecard",
+    lesson: "scorecard",
+    title: "The scorecard",
+    body:
+      "Seven tiles, one per first question. Green is good, red is a warning, orange is worth a look. Click any tile to open the tab behind it.",
+  },
+  {
+    target: "score-return",
+    lesson: "impliedReturn",
+    title: "Implied return vs your hurdle",
+    body:
+      "The annual return you'd earn buying at today's price if your forecast comes true. The gap to your cost of equity is the excess return the model says you're being paid. It's the number to compare across ideas.",
+  },
+  {
+    target: "mos",
+    lesson: "marginOfSafety",
+    title: "Buy below",
+    body: "Value per share less the margin of safety you choose. It changes no value; it tells you the price at which the idea would clear your bar.",
+    tryIt: "Switch the margin of safety to 35% and watch the buy-below price.",
+  },
+  {
+    target: "dilutiveShares",
+    lesson: "dilutiveShares",
+    title: "RSUs and options in the share count",
+    body:
+      "Unvested RSUs and in-the-money options from the 10-K are now added to shares outstanding (treasury stock method). Stock pay is already a cost in operating income, so future dilution isn't projected on top: that would count it twice.",
+  },
+  {
+    target: "nolBalance",
+    lesson: "nolBalance",
+    title: "Tax-loss carryforwards",
+    body:
+      "The model now keeps an NOL balance: past losses shelter future profits, and forecast losses add to it. It matters for companies just turning profitable. The default is the gross figure from the tax footnote, so treat it as an upper bound.",
+  },
+  {
+    target: "tab-history",
+    tab: "history",
+    lesson: "ttm",
+    title: "History with a TTM column",
+    body: "History adds a TTM column (in orange) plus operating cash flow, R&D and interest expense rows.",
+  },
+  {
+    target: "multiples",
+    tab: "multiples",
+    lesson: "multiples",
+    title: "Multiples: today, history, peers, your DCF",
+    body:
+      "Each row puts today's multiple against the stock's own 10-year range, its percentile, the peer median, and the multiple your DCF value implies. If your value implies a multiple the stock has rarely seen and peers don't get, you need a reason.",
+  },
+  {
+    target: "street",
+    tab: "multiples",
+    lesson: "street",
+    title: "You vs the Street",
+    body:
+      "Consensus revenue and EPS for this year and next, next to your model, with the gap. A big gap is a variant view: fine, as long as you can say why. Price targets are there too.",
+  },
+  {
+    target: "peers",
+    tab: "multiples",
+    lesson: "multiples",
+    title: "Your peer set",
+    body: "Starts from Yahoo's similar stocks. Add or remove tickers; your list is saved for this stock in this browser.",
+    tryIt: "Type a ticker in Add ticker and press Enter.",
+  },
+  {
+    target: "piotroski",
+    tab: "quality",
+    lesson: "piotroski",
+    title: "Piotroski F-score",
+    body: "Nine pass/fail tests of whether the business is getting stronger: profitability, leverage, liquidity, dilution and efficiency. Each line shows pass, fail or no data.",
+  },
+  {
+    target: "credit",
+    tab: "quality",
+    lesson: "syntheticRating",
+    title: "Synthetic credit rating",
+    body:
+      "Interest coverage maps to a rating and default spread (Damodaran, January 2026). New models use it for the pre-tax cost of debt. If you set your own, a link offers the rating-based cost.",
+  },
+  {
+    target: "altman",
+    tab: "quality",
+    lesson: "altman",
+    title: "Altman Z: a distress screen",
+    body: "Safe, grey or distress zone. Built on manufacturers, so read it as a flag, not a forecast.",
+  },
+  {
+    target: "beneish",
+    tab: "quality",
+    lesson: "beneish",
+    title: "Beneish M: are earnings being flattered?",
+    body: "Eight indices that rise when earnings are being pushed up. The red ones tell you which footnote to read first.",
+  },
+  {
+    target: "accruals",
+    tab: "quality",
+    lesson: "accruals",
+    title: "Does profit turn into cash?",
+    body: "Cash conversion and accruals over six years. Profits that persistently don't turn into cash deserve an explanation.",
+  },
+  {
+    target: "economicProfit",
+    tab: "returns",
+    lesson: "economicProfit",
+    title: "Economic profit, past and forecast",
+    body:
+      "ROIC minus WACC, times capital: value created each year. Solid bars are reported, lighter bars your forecast. If the forecast towers over anything the company has done, check your margin and sales-to-capital.",
+  },
+  {
+    target: "capitalAllocation",
+    tab: "returns",
+    lesson: "capitalAllocation",
+    title: "Where the cash went",
+    body: "Five years of free cash flow split into acquisitions, dividends and buybacks, against stock issued and stock pay, plus shareholder yield.",
+  },
+  {
+    target: "dilution",
+    tab: "returns",
+    lesson: "dilutiveShares",
+    title: "Share count over time",
+    body: "Net change in diluted shares per year. Rising means stock pay outruns buybacks; falling means buybacks are really shrinking the count.",
+  },
+  {
+    target: "rnd",
+    tab: "returns",
+    lesson: "rndCapitalised",
+    title: "ROIC with R&D capitalised",
+    body: "For research-heavy companies, treating R&D as an investment gives a truer ROIC. Compare it with the reported one.",
+  },
+  {
+    target: "baseRates",
+    tab: "story",
+    lesson: "baseRates",
+    title: "Base rates: the outside view",
+    body:
+      "How often companies of this size have grown as fast as your five-year forecast, from Mauboussin's Base Rate Book. Under 10% means you're forecasting something rare.",
+    tryIt: "Lower revenue growth in Assumptions and watch the share rise.",
+  },
+  {
+    target: "tam",
+    tab: "story",
+    lesson: "tam",
+    title: "Market size check",
+    body: "Enter the addressable market and its growth. You get the market share your final-year revenue needs. Above about 30% is a red flag.",
+    tryIt: "Enter a market size in millions.",
+  },
+  {
+    target: "moat",
+    tab: "story",
+    lesson: "moat",
+    title: "Moat, five forces and thesis",
+    body:
+      "Tag the source and width of the moat, rate the five forces and management, and write your thesis, risks and what would prove you wrong. It's saved with the model and goes into the brief.",
+  },
+  {
+    target: "journal",
+    tab: "story",
+    lesson: "journal",
+    title: "Decision journal",
+    body: "Save a dated snapshot of price, value, implied return and your note whenever you decide something. Later rows show how price and your value moved since.",
+    tryIt: "Write a one-line note and click Save snapshot.",
+  },
+  {
+    target: "tab-brief",
+    tab: "brief",
+    lesson: "brief",
+    title: "All of it goes into the brief",
+    body:
+      "The Brief for Claude now carries the scorecard, quality and credit, multiples vs history and peers, Street gaps, base rate, economic profit, capital allocation and your story, so Claude can argue with all of it.",
+  },
+  {
+    title: "A rapid assessment in five steps",
+    body:
+      "1. Read the scorecard. 2. Check Quality before trusting the base year. 3. Set your drivers, using History, Returns and base rates. 4. Test the answer against Market-implied, Multiples and the Street. 5. Write the story, save a snapshot, and send the brief to Claude. You can rerun this from What's new at the top.",
   },
 ];
 
