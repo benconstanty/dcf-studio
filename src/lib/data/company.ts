@@ -2,7 +2,8 @@ import "server-only";
 import type { CompanyData } from "@/lib/dcf/types";
 import { isFinancial } from "@/lib/dcf/defaults";
 import { fetchEdgar } from "./edgar";
-import { fetchMarket, fetchRiskFree, fetchSplits, fetchYahooFundamentals } from "./market";
+import { fetchMarket, fetchMonthlyCloses, fetchPeers, fetchRiskFree, fetchSplits, fetchStreet, fetchYahooFundamentals } from "./market";
+import { attachYearEndPrices, sanitizeTtm, splitFactorSince } from "./enrich";
 import { reconcileShares, splitLabel } from "./shares";
 
 export async function getCompany(ticker: string): Promise<CompanyData> {
@@ -10,7 +11,16 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
   const warnings: string[] = [];
   const sources: string[] = [];
 
-  const [edgar, market, rf, splitList] = await Promise.allSettled([fetchEdgar(t), fetchMarket(t), fetchRiskFree(), fetchSplits(t)]);
+  const [edgar, market, rf, splitList, street, peers, closes] = await Promise.allSettled([
+    fetchEdgar(t),
+    fetchMarket(t),
+    fetchRiskFree(),
+    fetchSplits(t),
+    fetchStreet(t),
+    fetchPeers(t),
+    fetchMonthlyCloses(t),
+  ]);
+  const ok = <T,>(r: PromiseSettledResult<T>): T | null => (r.status === "fulfilled" ? r.value : null);
 
   const e = edgar.status === "fulfilled" ? edgar.value : null;
   const secError = edgar.status === "rejected" ? String(edgar.reason?.message ?? edgar.reason) : null;
@@ -74,6 +84,11 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
   }
   const lastSplit = splits.at(-1);
 
+  // Year-end prices and diluted share counts on today's split basis, for historical multiples.
+  historicals = attachYearEndPrices(historicals, ok(closes) ?? [], splitFactorSince(splits, historicals.at(-1)?.periodEnd));
+  const ttm = sanitizeTtm(e?.ttm ?? null, historicals.at(-1) ?? null);
+  if (ttm) sources.push(`SEC 10-Q (${ttm.label})`);
+
   const lastYear = historicals.at(-1);
   const financial = isFinancial({ sector: m?.sector, industry: m?.industry });
   // Financials get an approach note in the workbench instead, since it depends on the toggle.
@@ -97,6 +112,11 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
     riskFreeRate: r,
     sources,
     warnings,
+    ttm,
+    street: ok(street),
+    dilutive: e?.dilutive ?? null,
+    nolCarryforward: e?.nolCarryforward ?? null,
+    peers: ok(peers) ?? [],
     lastSplit: lastSplit && lastSplit.date > new Date(Date.now() - 365 * 86400_000).toISOString().slice(0, 10) ? lastSplit : undefined,
     fetchedAt: new Date().toISOString(),
   };

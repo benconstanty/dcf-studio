@@ -4,7 +4,7 @@ import { InfoTip } from "./InfoTip";
 import { terms, type LessonId } from "@/lib/learn";
 import { useModel } from "@/lib/store";
 import { computeWacc } from "@/lib/dcf/engine";
-import { pct } from "@/lib/format";
+import { big, pct } from "@/lib/format";
 import type { Assumptions } from "@/lib/dcf/types";
 
 function Group({
@@ -80,6 +80,19 @@ export function AssumptionsPanel() {
         <Field label="Reached by year" unit="years" min={1} max={a.forecastYears} step={1} {...f("marginConvergenceYear")} info="marginConvergenceYear" tour="marginConvergenceYear" />
         <Field label="Effective tax rate" unit="pct" min={0} max={0.4} step={0.005} {...f("effectiveTaxRate")} info="effectiveTaxRate" tour="effectiveTaxRate" />
         <Field label="Marginal tax rate" unit="pct" min={0} max={0.4} step={0.005} {...f("marginalTaxRate")} info="marginalTaxRate" tour="marginalTaxRate" hint="The effective rate drifts to this by the final year." />
+        <Field
+          label="Tax-loss carryforwards"
+          unit="money"
+          min={0}
+          max={Math.max((d.nolBalance ?? 0) * 3, a.baseRevenue, 1e9)}
+          step={1e6}
+          value={a.nolBalance ?? 0}
+          defaultValue={d.nolBalance ?? 0}
+          onChange={(v) => set({ nolBalance: v })}
+          info="nolBalance"
+          tour="nolBalance"
+          hint="Shelter future profits from tax. New forecast losses add to it."
+        />
       </Group>
 
       <Group title="Reinvestment">
@@ -189,7 +202,21 @@ export function AssumptionsPanel() {
           {...f("otherAdjustments")} info="otherAdjustments" tour="otherAdjustments"
           hint="Add non-operating assets, subtract other claims such as pensions or options."
         />
-        <Field label="Diluted shares" unit="money" min={0} max={Math.max(d.sharesOutstanding * 2, 1e6)} step={1e5} decimals={1} {...f("sharesOutstanding")} info="sharesOutstanding" tour="sharesOutstanding" />
+        <Field label="Shares outstanding" unit="money" min={0} max={Math.max(d.sharesOutstanding * 2, 1e6)} step={1e5} decimals={1} {...f("sharesOutstanding")} info="sharesOutstanding" tour="sharesOutstanding" />
+        <Field
+          label="RSUs and options"
+          unit="money"
+          min={0}
+          max={Math.max(d.sharesOutstanding * 0.2, (d.dilutiveShares ?? 0) * 3, 1e5)}
+          step={1e4}
+          decimals={1}
+          value={a.dilutiveShares ?? 0}
+          defaultValue={d.dilutiveShares ?? 0}
+          onChange={(v) => set({ dilutiveShares: v })}
+          info="dilutiveShares"
+          tour="dilutiveShares"
+          hint={`Treasury stock method. Value is divided by ${big(a.sharesOutstanding + (a.dilutiveShares ?? 0))} shares.`}
+        />
       </Group>
     </div>
   );

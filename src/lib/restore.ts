@@ -15,6 +15,8 @@ export const DATA_KEYS = [
   "sharesOutstanding",
   "riskFreeRate",
   "beta",
+  "dilutiveShares",
+  "nolBalance",
 ] as const;
 export type DataKey = (typeof DATA_KEYS)[number];
 
