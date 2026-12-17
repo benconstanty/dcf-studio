@@ -114,7 +114,9 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
     warnings,
     ttm,
     street: ok(street),
-    dilutive: e?.dilutive ?? null,
+    dilutive: e?.dilutive
+      ? { ...e.dilutive, reportedDilution: e.dilutive.reportedDilution != null ? e.dilutive.reportedDilution * splitFactorSince(splits, historicals.at(-1)?.periodEnd) : null }
+      : null,
     nolCarryforward: e?.nolCarryforward ?? null,
     peers: ok(peers) ?? [],
     lastSplit: lastSplit && lastSplit.date > new Date(Date.now() - 365 * 86400_000).toISOString().slice(0, 10) ? lastSplit : undefined,

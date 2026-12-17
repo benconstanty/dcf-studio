@@ -383,6 +383,8 @@ export function stats(values: (number | null)[]) {
 /** Treasury stock method: unvested RSUs count in full; options only for the shares the strike doesn't buy back. */
 export function treasuryStockShares(d: DilutiveSecurities | null | undefined, price: number | null): number {
   if (!d) return 0;
+  // Filings rarely give RSU counts outside a dimension, so prefer the company's own diluted-minus-basic count.
+  if (ok(d.reportedDilution) && d.reportedDilution > 0) return d.reportedDilution;
   const rsus = n0(d.rsus);
   const opts = ok(d.options) && ok(d.optionStrike) && ok(price) && price > d.optionStrike ? (d.options * (price - d.optionStrike)) / price : 0;
   return Math.max(0, rsus + opts);

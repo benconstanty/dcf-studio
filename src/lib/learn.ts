@@ -225,7 +225,7 @@ export const LESSONS = {
   },
   dilutiveShares: {
     title: "RSUs and options",
-    what: "Unvested restricted stock units and in-the-money options from the latest 10-K, converted to shares with the treasury stock method: RSUs count in full, options only for the shares the exercise price doesn't buy back.",
+    what: "Shares that granted RSUs and in-the-money options will add, by the treasury stock method. Taken from the latest 10-K as diluted minus basic weighted-average shares (the company's own count); failing that, unvested RSUs plus options net of their exercise price.",
     think:
       "Stock-based pay is already a cost in operating income, so the model doesn't also project future dilution (that would count it twice). But awards already granted are claims on today's equity, and they belong in the share count.",
     rule: "For software and internet companies this is often 2–5% of shares. Ignore it and value per share is that much too high.",

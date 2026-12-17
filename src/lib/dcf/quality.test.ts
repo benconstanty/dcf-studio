@@ -142,6 +142,9 @@ describe("treasury stock method", () => {
     expect(treasuryStockShares({ rsus: 10, options: 20, optionStrike: 50 }, 100)).toBeCloseTo(20, 10);
     expect(treasuryStockShares({ rsus: 10, options: 20, optionStrike: 150 }, 100)).toBe(10);
   });
+  it("prefers the company's own diluted-minus-basic count", () => {
+    expect(treasuryStockShares({ rsus: null, options: 20, optionStrike: 50, reportedDilution: 7 }, 100)).toBe(7);
+  });
 });
 
 describe("implied return", () => {
