@@ -1,9 +1,12 @@
 import "server-only";
 import YahooFinance from "yahoo-finance2";
-import type { HistoricalYear } from "@/lib/dcf/types";
+import type { QuoteSummaryResult } from "yahoo-finance2/modules/quoteSummary-iface";
+import type { HistoricalYear, StreetData } from "@/lib/dcf/types";
 import type { Split } from "./shares";
 
 const yf = new YahooFinance({ suppressNotices: ["yahooSurvey"] });
+/** quoteSummary without schema validation (Yahoo often adds or nulls fields), typed as the validated result. */
+type Summary = QuoteSummaryResult;
 
 export interface MarketData {
   name?: string;
@@ -35,6 +38,115 @@ export async function fetchMarket(ticker: string): Promise<MarketData> {
     industry: q.assetProfile?.industry ?? undefined,
     description: q.assetProfile?.longBusinessSummary ?? undefined,
   };
+}
+
+/** Analyst consensus: price targets and revenue/EPS estimates for this and next fiscal year. */
+export async function fetchStreet(ticker: string): Promise<StreetData | null> {
+  const symbol = ticker.toUpperCase().replace(".", "-");
+  try {
+    const q = (await yf.quoteSummary(symbol, { modules: ["financialData", "earningsTrend"] }, { validateResult: false })) as Summary;
+    const f = q.financialData;
+    const trend = q.earningsTrend?.trend ?? [];
+    const years = trend
+      .filter((t) => t.period === "0y" || t.period === "+1y")
+      .map((t) => ({
+        label: t.period === "0y" ? "Current fiscal year" : "Next fiscal year",
+        endDate: t.endDate ? new Date(t.endDate).toISOString().slice(0, 10) : null,
+        revenue: t.revenueEstimate?.avg ?? null,
+        eps: t.earningsEstimate?.avg ?? null,
+        revenueGrowth: t.revenueEstimate?.growth ?? null,
+        analysts: t.revenueEstimate?.numberOfAnalysts ?? t.earningsEstimate?.numberOfAnalysts ?? null,
+      }));
+    if (!f && !years.length) return null;
+    return {
+      targetMean: f?.targetMeanPrice ?? null,
+      targetHigh: f?.targetHighPrice ?? null,
+      targetLow: f?.targetLowPrice ?? null,
+      analysts: f?.numberOfAnalystOpinions ?? null,
+      recommendation: f?.recommendationKey && f.recommendationKey !== "none" ? f.recommendationKey : null,
+      years,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Yahoo's "people also watch" list, a free first cut at peers. */
+export async function fetchPeers(ticker: string): Promise<string[]> {
+  const symbol = ticker.toUpperCase().replace(".", "-");
+  try {
+    const r = await yf.recommendationsBySymbol(symbol);
+    return (r.recommendedSymbols ?? []).map((x) => x.symbol).filter((x) => x && x !== symbol).slice(0, 6);
+  } catch {
+    return [];
+  }
+}
+
+/** Month-end closes (split-adjusted) for roughly the last 11 years, oldest first. */
+export async function fetchMonthlyCloses(ticker: string, years = 11): Promise<{ date: string; close: number }[]> {
+  const symbol = ticker.toUpperCase().replace(".", "-");
+  try {
+    const r = await yf.chart(symbol, {
+      period1: new Date(Date.now() - years * 365 * 86400_000),
+      interval: "1mo",
+      return: "array",
+    });
+    return (r.quotes ?? [])
+      .filter((q) => typeof q.close === "number" && q.close > 0)
+      .map((q) => ({ date: new Date(q.date).toISOString().slice(0, 10), close: q.close as number }));
+  } catch {
+    return [];
+  }
+}
+
+export interface PeerQuote {
+  ticker: string;
+  name: string | null;
+  currency: string | null;
+  price: number | null;
+  marketCap: number | null;
+  enterpriseValue: number | null;
+  evToSales: number | null;
+  evToEbitda: number | null;
+  trailingPE: number | null;
+  forwardPE: number | null;
+  priceToBook: number | null;
+  revenueGrowth: number | null;
+  operatingMargin: number | null;
+  fcfYield: number | null;
+}
+
+/** Valuation multiples for a list of tickers, for the peer table. */
+export async function fetchPeerQuotes(tickers: string[]): Promise<PeerQuote[]> {
+  const rows = await Promise.allSettled(
+    tickers.map(async (t): Promise<PeerQuote> => {
+      const symbol = t.toUpperCase().replace(".", "-");
+      const q = (await yf.quoteSummary(
+        symbol,
+        { modules: ["price", "summaryDetail", "defaultKeyStatistics", "financialData"] },
+        { validateResult: false },
+      )) as Summary;
+      const mcap = q.price?.marketCap ?? q.summaryDetail?.marketCap ?? null;
+      const fcf = q.financialData?.freeCashflow ?? null;
+      return {
+        ticker: t.toUpperCase(),
+        name: q.price?.shortName ?? q.price?.longName ?? null,
+        currency: q.price?.currency ?? null,
+        price: q.price?.regularMarketPrice ?? null,
+        marketCap: mcap,
+        enterpriseValue: q.defaultKeyStatistics?.enterpriseValue ?? null,
+        evToSales: q.defaultKeyStatistics?.enterpriseToRevenue ?? null,
+        evToEbitda: q.defaultKeyStatistics?.enterpriseToEbitda ?? null,
+        trailingPE: q.summaryDetail?.trailingPE ?? null,
+        forwardPE: q.summaryDetail?.forwardPE ?? q.defaultKeyStatistics?.forwardPE ?? null,
+        priceToBook: q.defaultKeyStatistics?.priceToBook ?? null,
+        revenueGrowth: q.financialData?.revenueGrowth ?? null,
+        operatingMargin: q.financialData?.operatingMargins ?? null,
+        fcfYield: fcf != null && mcap ? fcf / mcap : null,
+      };
+    }),
+  );
+  return rows.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
 }
 
 /** Stock splits over the last few years, oldest first. Empty when Yahoo has none or is unreachable. */

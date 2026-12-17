@@ -218,10 +218,139 @@ export const LESSONS = {
     think: "Add equity stakes and excess real estate; subtract pension deficits, litigation and employee options.",
   },
   sharesOutstanding: {
-    title: "Diluted shares",
-    what: "The share count that equity value is divided by. It starts from shares outstanding in the latest filing or quote; add options and restricted stock to make it fully diluted.",
+    title: "Shares outstanding",
+    what: "Shares outstanding from the latest filing or quote. Unvested RSUs and in-the-money options are added on top (next field), so value is divided by the fully diluted count.",
     think:
       "Stock-based compensation keeps adding shares. Either count it as an expense in margins (the model does, through GAAP operating income) or raise the share count. Never ignore it.",
+  },
+  dilutiveShares: {
+    title: "RSUs and options",
+    what: "Unvested restricted stock units and in-the-money options from the latest 10-K, converted to shares with the treasury stock method: RSUs count in full, options only for the shares the exercise price doesn't buy back.",
+    think:
+      "Stock-based pay is already a cost in operating income, so the model doesn't also project future dilution (that would count it twice). But awards already granted are claims on today's equity, and they belong in the share count.",
+    rule: "For software and internet companies this is often 2–5% of shares. Ignore it and value per share is that much too high.",
+  },
+  nolBalance: {
+    title: "Tax-loss carryforwards",
+    what: "Past operating losses that can be set against future profits, so early profits pay little or no tax. New losses in the forecast are added to the balance.",
+    think:
+      "Reported as a gross amount in the tax footnote. It often mixes federal, state and foreign losses with different limits and expiry dates, so treat the default as an upper bound.",
+    rule: "Matters for companies just turning profitable. For a mature profitable company it is usually small.",
+  },
+  ttm: {
+    title: "Trailing twelve months",
+    what: "The latest annual report plus the quarters filed since: this year's year-to-date from the latest 10-Q, minus the same period a year earlier.",
+    think: "A model built on a 10-K can be over a year stale. For a fast grower, starting from TTM revenue moves value materially.",
+  },
+  impliedReturn: {
+    title: "Implied return",
+    what: "The annual return on the shares if you pay today's price and the business delivers exactly your forecast. It is the cost of equity at which value equals price, holding the debt mix and cost of debt.",
+    think:
+      "Investors decide on returns, not on values. Compare it with your hurdle (the cost of equity): the gap is the excess return the model says you are being paid. A price far below value but an implied return only a point above the hurdle is a thinner edge than it looks.",
+    rule: "Many investors want the implied return 3+ points above their hurdle before acting.",
+  },
+  marginOfSafety: {
+    title: "Margin of safety",
+    what: "The discount to intrinsic value you demand before buying. The buy-below price is value × (1 − margin of safety).",
+    think:
+      "Graham's central idea: your estimate will be wrong, so buy only when the price leaves room for the error. Demand more for fragile, cyclical or hard-to-forecast businesses.",
+    rule: "25% for a predictable business, 40–50% for a speculative one.",
+  },
+  syntheticRating: {
+    title: "Synthetic credit rating",
+    what: "Damodaran's method: interest coverage (operating income ÷ interest expense) maps to a bond rating and a default spread. Risk-free rate plus spread gives the pre-tax cost of debt.",
+    think:
+      "It ties the cost of debt to the company's actual ability to pay, rather than a guess. A firm with thin coverage pays more to borrow and is closer to distress.",
+    rule: "Coverage below about 2.5× (BB or lower) is junk territory for a large company.",
+  },
+  piotroski: {
+    title: "Piotroski F-score",
+    what: "Nine pass/fail tests on profitability, leverage, liquidity and efficiency, comparing the latest year with the one before. One point per pass.",
+    think:
+      "Piotroski (2000) built it to separate improving cheap stocks from value traps. It measures direction, not level: a great business can score 5 in a flat year.",
+    rule: "8–9 is strong, 0–2 weak. Treat a low score as a prompt to dig, not a verdict.",
+  },
+  altman: {
+    title: "Altman Z-score",
+    what: "A weighted sum of working capital, retained earnings, operating profit, market value and sales, each over total assets (market value over total liabilities). Built in 1968 to predict bankruptcy.",
+    think: "Calibrated on manufacturers, so asset-light and financial companies score oddly. Use it as a distress screen.",
+    rule: "Above 2.99 safe, 1.81–2.99 grey zone, below 1.81 distress.",
+  },
+  beneish: {
+    title: "Beneish M-score",
+    what: "Eight ratios that rise when earnings are being flattered: receivables growing faster than sales, falling gross margin, rising accruals, slower depreciation and others.",
+    think:
+      "Beneish (1999) caught Enron before it collapsed. A high score is not proof of fraud; fast growers and acquirers trip it too. It tells you which footnotes to read.",
+    rule: "Above −1.78 looks like past manipulators. Check which index drives it.",
+  },
+  accruals: {
+    title: "Accruals and cash conversion",
+    what: "Accruals = (net income − operating cash flow) ÷ average assets. Cash conversion = operating cash flow ÷ net income.",
+    think:
+      "Sloan (1996) showed that earnings made of accruals rather than cash persist less and predict lower returns. Profits should turn into cash over time.",
+    rule: "Cash conversion persistently below 1 deserves an explanation.",
+  },
+  economicProfit: {
+    title: "Economic profit",
+    what: "NOPAT minus a charge for the capital used: (ROIC − WACC) × invested capital. McKinsey's measure of value created each year.",
+    think:
+      "A company creates value only when it earns more than its cost of capital. Years of positive economic profit are what a moat looks like in numbers. If the forecast's economic profit is far above anything in the history, ask why.",
+  },
+  capitalAllocation: {
+    title: "Capital allocation",
+    what: "Where the free cash flow went over the last five years: acquisitions, dividends, buybacks, and how much new stock was issued.",
+    think:
+      "Management's most important job after running the business. Buybacks below intrinsic value create value; buybacks that only offset stock pay don't shrink the share count.",
+  },
+  incrementalRoic: {
+    title: "Incremental ROIC",
+    what: "The change in NOPAT over a window divided by the change in invested capital over the same window (lagged a year).",
+    think: "Average ROIC tells you about the past; incremental ROIC tells you what the new money is earning, which is what growth is worth.",
+  },
+  rndCapitalised: {
+    title: "R&D capitalised",
+    what: "Damodaran's adjustment: treat R&D as an investment amortised over five years. Operating income rises by R&D minus amortisation, and invested capital gains the unamortised research asset.",
+    think:
+      "Accounting expenses R&D, which understates both the capital and, for growing R&D, the profits of pharma and software companies. The adjusted ROIC is closer to the economics.",
+  },
+  multiples: {
+    title: "Relative valuation",
+    what: "Today's multiples against the company's own history and its peers, and the multiples your DCF value implies.",
+    think:
+      "Multiples are a shortcut for a DCF with hidden assumptions. Use them as a cross-check: if your value implies 40× EBIT when the stock has never traded above 25× and peers sit at 18×, your model needs a reason.",
+  },
+  street: {
+    title: "Street consensus",
+    what: "Average analyst estimates of revenue and EPS for this and next fiscal year, and their price targets, from Yahoo Finance.",
+    think:
+      "Variant perception (Steinhardt, Mauboussin): you only make money where you differ from what is priced in, and you must know why. Your forecast next to consensus shows where you are taking a view.",
+  },
+  baseRates: {
+    title: "Base rates",
+    what: "How often companies of this size have grown sales at least as fast as your forecast over five years, adjusted for inflation. From Mauboussin's Base Rate Book (1950–2015).",
+    think:
+      "Kahneman's outside view. Forecasters anchor on the company's story (the inside view) and overestimate growth. Start from how often it has been done, then argue for the exception.",
+    rule: "Below 10% means you are forecasting something rare. You need a strong reason.",
+  },
+  tam: {
+    title: "Market size check",
+    what: "Your final-year revenue as a share of the total addressable market you expect by then.",
+    think: "Damodaran's narrative test: every revenue forecast is a claim about market share. If the model needs half a market against strong competitors, the story is broken.",
+  },
+  moat: {
+    title: "Moat and qualitative view",
+    what: "A short checklist: the source of any competitive advantage, the five forces, management, and the risks that would break the thesis. Saved with the model and sent with the brief.",
+    think: "Numbers tell you what has happened; the moat tells you whether it will persist. Your growth, margin and terminal return assumptions should agree with what you write here.",
+  },
+  journal: {
+    title: "Decision journal",
+    what: "A dated snapshot of the price, your value and your thesis. Reopen it later to compare then with now.",
+    think: "Mauboussin and Kahneman both recommend it: writing down what you expected, and why, is the only way to learn whether you were right for the right reasons.",
+  },
+  scorecard: {
+    title: "Scorecard",
+    what: "One line per question an analyst asks first: is it cheap, what return does the price offer, are the numbers trustworthy, can it pay its debts, how does the market price it, where do you differ from the Street.",
+    think: "The rapid read. Each tile opens the tab with the detail.",
   },
   projection: {
     title: "Projection",

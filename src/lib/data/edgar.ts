@@ -1,5 +1,6 @@
 import "server-only";
-import type { HistoricalYear } from "@/lib/dcf/types";
+import type { DilutiveSecurities, HistoricalYear, TtmData } from "@/lib/dcf/types";
+import { allPoints, annualSeries, instantAt, latestQuarterEnd, pick, ttmFlow, unitPoints, type Facts } from "./xbrl";
 
 /**
  * SEC EDGAR XBRL "company facts" API. Free, no key. SEC asks every client to send a
@@ -43,63 +44,6 @@ export async function searchTickers(q: string, limit = 8) {
     if (e.ticker.startsWith(query) || e.title.toUpperCase().includes(query)) out.push({ ticker: e.ticker, name: e.title });
   }
   return out;
-}
-
-interface FactPoint {
-  start?: string;
-  end: string;
-  val: number;
-  fy?: number;
-  fp?: string;
-  form?: string;
-  filed?: string;
-}
-type Facts = Record<string, Record<string, { units: Record<string, FactPoint[]> }>>;
-
-const ANNUAL_FORMS = new Set(["10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A", "10-KT"]);
-
-function days(a: string, b: string) {
-  return (Date.parse(b) - Date.parse(a)) / 86400_000;
-}
-
-/** Pick the unit list for a concept, preferring the reporting currency. */
-function unitPoints(facts: Facts, taxonomy: string, tag: string, currency: string): FactPoint[] | null {
-  const concept = facts[taxonomy]?.[tag];
-  if (!concept) return null;
-  return concept.units[currency] ?? concept.units.USD ?? Object.values(concept.units)[0] ?? null;
-}
-
-/** Annual values keyed by period-end date. Duration facts must span ~a year; latest filing wins. */
-function annualSeries(points: FactPoint[], kind: "duration" | "instant"): Map<string, number> {
-  const best = new Map<string, FactPoint>();
-  for (const p of points) {
-    if (!p.form || !ANNUAL_FORMS.has(p.form)) continue;
-    if (kind === "duration") {
-      if (!p.start) continue;
-      const d = days(p.start, p.end);
-      if (d < 340 || d > 390) continue;
-    }
-    const prev = best.get(p.end);
-    if (!prev || (p.filed ?? "") > (prev.filed ?? "")) best.set(p.end, p);
-  }
-  return new Map([...best].map(([k, v]) => [k, v.val]));
-}
-
-/** First tag (in priority order) with data for a given period end. Merges across tags so renamed concepts still fill gaps. */
-function pick(
-  facts: Facts,
-  tags: string[],
-  kind: "duration" | "instant",
-  currency: string,
-): Map<string, number> {
-  const merged = new Map<string, number>();
-  for (const tag of tags) {
-    const [tax, name] = tag.includes(":") ? tag.split(":") : ["us-gaap", tag];
-    const pts = unitPoints(facts, tax, name, currency);
-    if (!pts) continue;
-    for (const [end, v] of annualSeries(pts, kind)) if (!merged.has(end)) merged.set(end, v);
-  }
-  return merged;
 }
 
 const TAGS = {
@@ -150,7 +94,43 @@ const TAGS = {
     "ifrs-full:EquityAttributableToOwnersOfParent",
   ],
   minority: ["MinorityInterest", "ifrs-full:NoncontrollingInterests"],
+  // Quality, credit and capital allocation
+  operatingCashFlow: [
+    "NetCashProvidedByUsedInOperatingActivities",
+    "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
+    "ifrs-full:CashFlowsFromUsedInOperatingActivities",
+  ],
+  grossProfit: ["GrossProfit", "ifrs-full:GrossProfit"],
+  costOfRevenue: ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold", "ifrs-full:CostOfSales"],
+  sga: ["SellingGeneralAndAdministrativeExpense", "GeneralAndAdministrativeExpense", "ifrs-full:SellingGeneralAndAdministrativeExpense"],
+  rnd: ["ResearchAndDevelopmentExpense", "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost", "ifrs-full:ResearchAndDevelopmentExpense"],
+  interestExpense: ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt", "InterestAndDebtExpense", "ifrs-full:InterestExpense", "ifrs-full:FinanceCosts"],
+  receivables: ["AccountsReceivableNetCurrent", "ReceivablesNetCurrent", "ifrs-full:TradeAndOtherCurrentReceivables"],
+  currentAssets: ["AssetsCurrent", "ifrs-full:CurrentAssets"],
+  currentLiabilities: ["LiabilitiesCurrent", "ifrs-full:CurrentLiabilities"],
+  totalAssets: ["Assets", "ifrs-full:Assets"],
+  totalLiabilities: ["Liabilities", "ifrs-full:Liabilities"],
+  retainedEarnings: ["RetainedEarningsAccumulatedDeficit", "ifrs-full:RetainedEarnings"],
+  ppe: ["PropertyPlantAndEquipmentNet", "ifrs-full:PropertyPlantAndEquipment"],
+  dividendsPaid: ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock", "ifrs-full:DividendsPaidClassifiedAsFinancingActivities"],
+  buybacks: ["PaymentsForRepurchaseOfCommonStock", "PaymentsForRepurchaseOfEquity", "ifrs-full:PaymentsToAcquireOrRedeemEntitysShares"],
+  stockIssued: ["ProceedsFromIssuanceOfCommonStock", "ProceedsFromStockOptionsExercised", "ifrs-full:ProceedsFromIssuingShares"],
+  acquisitions: ["PaymentsToAcquireBusinessesNetOfCashAcquired", "ifrs-full:CashFlowsUsedInObtainingControlOfSubsidiariesOrOtherBusinessesClassifiedAsInvestingActivities"],
+  nol: ["OperatingLossCarryforwards"],
+  rsus: ["ShareBasedCompensationArrangementByShareBasedPaymentAwardEquityInstrumentsOtherThanOptionsNonvestedNumber"],
+  options: ["ShareBasedCompensationArrangementByShareBasedPaymentAwardOptionsOutstandingNumber"],
+  optionStrike: ["ShareBasedCompensationArrangementByShareBasedPaymentAwardOptionsOutstandingWeightedAverageExercisePrice"],
 };
+
+/** Balance-sheet (point in time) concepts; everything else is a flow over the year. */
+const INSTANT = new Set<string>([
+  "cash", "shortTermInvestments", "longTermDebt", "currentDebt", "shortTermBorrowings", "leases", "leasesNoncurrent",
+  "equity", "minority", "receivables", "currentAssets", "currentLiabilities", "totalAssets", "totalLiabilities",
+  "retainedEarnings", "ppe", "nol", "rsus", "options", "optionStrike",
+]);
+
+/** Units for concepts that aren't money. */
+const UNIT: Record<string, string> = { rsus: "shares", options: "shares", dilutedShares: "shares", optionStrike: "USD/shares" };
 
 export interface EdgarResult {
   cik: string;
@@ -160,6 +140,9 @@ export interface EdgarResult {
   sharesOutstanding: number | null;
   /** Date the cover-page share count was taken (it predates any later split). */
   sharesAsOf: string | null;
+  ttm: TtmData | null;
+  dilutive: DilutiveSecurities | null;
+  nolCarryforward: number | null;
 }
 
 export async function fetchEdgar(ticker: string, years = 10): Promise<EdgarResult | null> {
@@ -178,16 +161,47 @@ export async function fetchEdgar(ticker: string, years = 10): Promise<EdgarResul
     .find(Boolean);
   const currency = revConcept ? (Object.keys(revConcept.units).find((u) => /^[A-Z]{3}$/.test(u)) ?? "USD") : "USD";
 
+  const unitOf = (k: string) => UNIT[k]?.replace("USD", currency) ?? currency;
   const s = Object.fromEntries(
-    Object.entries(TAGS).map(([k, tags]) => {
-      const instant = ["cash", "shortTermInvestments", "longTermDebt", "currentDebt", "shortTermBorrowings", "leases", "leasesNoncurrent", "equity", "minority"].includes(k);
-      return [k, pick(facts, tags, instant ? "instant" : "duration", currency)];
-    }),
+    Object.entries(TAGS).map(([k, tags]) => [k, pick(facts, tags, INSTANT.has(k) ? "instant" : "duration", unitOf(k))]),
   ) as Record<keyof typeof TAGS, Map<string, number>>;
+  const dilutedSeries = annualSeries(
+    unitPoints(facts, "us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding", "shares") ??
+      unitPoints(facts, "ifrs-full", "AdjustedWeightedAverageShares", "shares") ??
+      [],
+    "duration",
+  );
 
   const ends = [...s.revenue.keys()].sort().slice(-years);
   const g = (m: Map<string, number>, e: string) => (m.has(e) ? m.get(e)! : null);
   const sum = (...xs: (number | null)[]) => (xs.every((x) => x == null) ? null : xs.reduce<number>((a, x) => a + (x ?? 0), 0));
+
+  const extras = (end: string, val: (k: keyof typeof TAGS) => number | null = (k) => g(s[k], end)) => {
+    const gp = val("grossProfit");
+    const cogs = val("costOfRevenue");
+    const rev = val("revenue");
+    const interest = val("interestExpense");
+    return {
+      operatingCashFlow: val("operatingCashFlow"),
+      grossProfit: gp ?? (rev != null && cogs != null ? rev - cogs : null),
+      sga: val("sga"),
+      rnd: val("rnd"),
+      interestExpense: interest == null ? null : Math.abs(interest),
+      receivables: val("receivables"),
+      currentAssets: val("currentAssets"),
+      currentLiabilities: val("currentLiabilities"),
+      totalAssets: val("totalAssets"),
+      totalLiabilities: val("totalLiabilities"),
+      retainedEarnings: val("retainedEarnings"),
+      ppe: val("ppe"),
+      longTermDebt: val("longTermDebt"),
+      dividendsPaid: val("dividendsPaid"),
+      buybacks: val("buybacks"),
+      stockIssued: val("stockIssued"),
+      acquisitions: val("acquisitions"),
+      dilutedShares: dilutedSeries.get(end) ?? null,
+    };
+  };
 
   const historicals: HistoricalYear[] = ends.map((end) => ({
     fiscalYear: Number(end.slice(0, 4)),
@@ -205,6 +219,7 @@ export async function fetchEdgar(ticker: string, years = 10): Promise<EdgarResul
     leaseLiabilities: g(s.leases, end) ?? g(s.leasesNoncurrent, end),
     equity: g(s.equity, end),
     minorityInterest: g(s.minority, end),
+    ...extras(end),
   }));
 
   const sharesPts = facts.dei?.EntityCommonStockSharesOutstanding?.units?.shares ?? [];
@@ -219,5 +234,74 @@ export async function fetchEdgar(ticker: string, years = 10): Promise<EdgarResul
     sharesOutstanding = sameDay.reduce((a, p) => a + p.val, 0);
   }
 
-  return { cik, name: json.entityName, currency, historicals, sharesOutstanding, sharesAsOf };
+  // Trailing twelve months from the 10-Qs filed since the last annual report.
+  let ttm: TtmData | null = null;
+  const lastFy = historicals.at(-1);
+  if (lastFy) {
+    const pts = (k: keyof typeof TAGS) => allPoints(facts, TAGS[k], unitOf(k));
+    const asOf = latestQuarterEnd([...pts("revenue"), ...pts("netIncome")], lastFy.periodEnd);
+    if (asOf) {
+      const flow = (k: keyof typeof TAGS, fy: number | null) => {
+        for (const p of pts(k)) {
+          const v = ttmFlow(p, lastFy.periodEnd, fy, asOf);
+          if (v != null) return v;
+        }
+        return fy; // no quarterly data for this line: keep the annual figure
+      };
+      const inst = (k: keyof typeof TAGS, fy: number | null | undefined) => instantAt(pts(k), asOf) ?? fy ?? null;
+      const revenue = flow("revenue", lastFy.revenue);
+      if (revenue != null && revenue !== lastFy.revenue) {
+        const fyExtras = extras(lastFy.periodEnd);
+        const q = extras(asOf, (k) =>
+          INSTANT.has(k) ? inst(k, g(s[k], lastFy.periodEnd)) : flow(k, g(s[k], lastFy.periodEnd)),
+        );
+        const sum = (...xs: (number | null)[]) => (xs.every((x) => x == null) ? null : xs.reduce<number>((a, x) => a + (x ?? 0), 0));
+        ttm = {
+          ...lastFy,
+          ...fyExtras,
+          ...q,
+          dilutedShares: fyExtras.dilutedShares,
+          label: `TTM to ${asOf}`,
+          asOf,
+          periodEnd: asOf,
+          revenue,
+          operatingIncome: flow("operatingIncome", lastFy.operatingIncome),
+          pretaxIncome: flow("pretaxIncome", lastFy.pretaxIncome),
+          incomeTax: flow("incomeTax", lastFy.incomeTax),
+          netIncome: flow("netIncome", lastFy.netIncome),
+          depreciation: flow("depreciation", lastFy.depreciation),
+          capex: flow("capex", lastFy.capex),
+          sbc: flow("sbc", lastFy.sbc),
+          cash: sum(inst("cash", null), inst("shortTermInvestments", null)) ?? lastFy.cash,
+          totalDebt: sum(inst("longTermDebt", null), inst("currentDebt", null), inst("shortTermBorrowings", null)) ?? lastFy.totalDebt,
+          leaseLiabilities: inst("leases", null) ?? inst("leasesNoncurrent", null) ?? lastFy.leaseLiabilities,
+          equity: inst("equity", lastFy.equity),
+          minorityInterest: inst("minority", lastFy.minorityInterest),
+        };
+      }
+    }
+  }
+
+  const latest = (m: Map<string, number>) => {
+    const k = [...m.keys()].sort().at(-1);
+    return k ? m.get(k)! : null;
+  };
+  const dilutive: DilutiveSecurities = {
+    rsus: latest(s.rsus),
+    options: latest(s.options),
+    optionStrike: latest(s.optionStrike),
+  };
+  const nolCarryforward = latest(s.nol);
+
+  return {
+    cik,
+    name: json.entityName,
+    currency,
+    historicals,
+    sharesOutstanding,
+    sharesAsOf,
+    ttm,
+    dilutive: dilutive.rsus != null || dilutive.options != null ? dilutive : null,
+    nolCarryforward,
+  };
 }

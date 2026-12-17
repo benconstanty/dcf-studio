@@ -15,6 +15,54 @@ export interface HistoricalYear {
   leaseLiabilities: number | null;
   equity: number | null; // book equity
   minorityInterest: number | null;
+  // Added for the quality, credit and capital-allocation views. Optional: older cached data
+  // and the Yahoo fallback may not have them.
+  operatingCashFlow?: number | null;
+  grossProfit?: number | null;
+  sga?: number | null;
+  rnd?: number | null;
+  interestExpense?: number | null; // positive number
+  receivables?: number | null;
+  currentAssets?: number | null;
+  currentLiabilities?: number | null;
+  totalAssets?: number | null;
+  totalLiabilities?: number | null;
+  retainedEarnings?: number | null;
+  ppe?: number | null; // net property, plant and equipment
+  longTermDebt?: number | null;
+  dividendsPaid?: number | null; // positive = cash paid
+  buybacks?: number | null; // positive = cash spent
+  stockIssued?: number | null; // positive = cash raised
+  acquisitions?: number | null; // positive = cash spent
+  dilutedShares?: number | null; // weighted average diluted shares, on today's split basis
+  /** Share price at period end (split-adjusted), for historical multiples. */
+  priceAtEnd?: number | null;
+}
+
+/** Trailing twelve months: latest annual year plus the year-to-date quarters since. */
+export interface TtmData extends HistoricalYear {
+  /** e.g. "TTM to 2026-09-27" */
+  label: string;
+  /** Quarter-end of the latest 10-Q that went into it. */
+  asOf: string;
+}
+
+/** Wall Street consensus from Yahoo Finance. */
+export interface StreetData {
+  targetMean: number | null;
+  targetHigh: number | null;
+  targetLow: number | null;
+  analysts: number | null;
+  recommendation: string | null; // e.g. "buy"
+  /** Consensus for the current and next fiscal year. */
+  years: { label: string; endDate: string | null; revenue: number | null; eps: number | null; revenueGrowth: number | null; analysts: number | null }[];
+}
+
+/** Unvested and unexercised equity awards that will become shares. */
+export interface DilutiveSecurities {
+  rsus: number | null; // unvested restricted stock units, shares
+  options: number | null; // options outstanding, shares
+  optionStrike: number | null; // weighted average exercise price
 }
 
 export interface CompanyData {
@@ -35,6 +83,13 @@ export interface CompanyData {
   warnings: string[];
   /** Most recent stock split within the last year, if any. */
   lastSplit?: { date: string; ratio: number };
+  ttm?: TtmData | null;
+  street?: StreetData | null;
+  dilutive?: DilutiveSecurities | null;
+  /** Net operating loss carryforwards in the latest annual filing (gross, not tax-effected). */
+  nolCarryforward?: number | null;
+  /** Yahoo's "similar stocks", a starting peer list. */
+  peers?: string[];
   fetchedAt: string;
 }
 
@@ -88,8 +143,14 @@ export interface Assumptions {
   otherAdjustments: number; // + non-operating assets, - other claims
   bookEquity?: number; // latest book equity; the equity approach starts from it
   sharesOutstanding: number;
+  /** Unvested RSUs plus in-the-money options (treasury stock method), added to the share count. */
+  dilutiveShares?: number;
+  /** Tax-loss carryforwards that shelter future operating profit from tax. */
+  nolBalance?: number;
   // Conventions
   midYear: boolean;
+  /** Discount to value you want before buying. Display only: it changes no value. */
+  marginOfSafety?: number;
 }
 
 export interface ProjectionYear {
@@ -131,6 +192,8 @@ export interface Valuation {
   sumPvFcff: number;
   enterpriseValue: number; // NaN in the equity approach
   equityValue: number;
+  /** Shares the equity value is divided by: outstanding plus dilutive securities. */
+  shareCount: number;
   valuePerShare: number;
   terminalShare: number; // PV(TV) / total PV; NaN when total PV is not positive
   warnings: string[];

@@ -1,4 +1,5 @@
 import type { Approach, Assumptions, CompanyData, HistoricalYear } from "./types";
+import { syntheticRating, treasuryStockShares } from "./quality";
 
 export const DEFAULT_ERP = 0.043; // Damodaran implied ERP, approx. Edit in the app.
 export const DEFAULT_RF = 0.043;
@@ -81,14 +82,18 @@ const median = (xs: number[]) => {
  */
 export function deriveAssumptions(c: CompanyData, approach: Approach = isFinancial(c) ? "equity" : "firm"): Assumptions {
   const h = c.historicals.filter((y) => y.revenue && y.revenue > 0);
-  const last = h[h.length - 1];
-  const m = historicalMetrics(h);
+  // The latest reported period: trailing twelve months when the 10-Qs give one. Growth history
+  // stays annual; the starting revenue, margin and balance sheet come from the latest period.
+  const ttm = c.ttm && c.ttm.revenue && c.ttm.revenue > 0 ? c.ttm : null;
+  const last = ttm ?? h[h.length - 1];
+  const m = historicalMetrics(ttm ? [...h, ttm] : h);
   const recent = m.slice(-3);
   const equityApproach = approach === "equity";
 
   const baseRevenue = num(last?.revenue, 1000);
   const n = h.length;
-  const growth3 = n >= 4 ? cagr(h[n - 4].revenue!, last.revenue!, 3) : n >= 2 ? cagr(h[0].revenue!, last.revenue!, n - 1) : 0.05;
+  const lastFy = h[n - 1];
+  const growth3 = n >= 4 ? cagr(h[n - 4].revenue!, lastFy.revenue!, 3) : n >= 2 ? cagr(h[0].revenue!, lastFy.revenue!, n - 1) : 0.05;
   const revenueGrowth = clamp(Number.isFinite(growth3) ? growth3 : 0.05, -0.1, 0.4);
 
   // Equity approach works on pre-tax income. The firm approach uses operating income, and
@@ -128,9 +133,14 @@ export function deriveAssumptions(c: CompanyData, approach: Approach = isFinanci
   const mcap = num(c.marketCap, NaN);
   const debtToCapital = Number.isFinite(mcap) && mcap + debt > 0 ? clamp(debt / (mcap + debt), 0, 0.7) : 0.15;
 
+  // Pre-tax cost of debt from a synthetic rating on interest coverage (Damodaran), when the
+  // filings show interest expense; otherwise a BBB-ish 1.5% spread.
+  const rating = equityApproach ? null : syntheticRating(last?.operatingIncome ?? null, last?.interestExpense ?? null, debt, Number.isFinite(mcap) ? mcap : null);
+  const preTaxCostOfDebt = rf + (rating?.spread ?? 0.015);
+
   const terminalGrowth = Math.min(0.03, rf);
   const ke = rf + beta * DEFAULT_ERP;
-  const wacc0 = equityApproach ? ke : (1 - debtToCapital) * ke + debtToCapital * (rf + 0.015) * (1 - DEFAULT_MARGINAL_TAX);
+  const wacc0 = equityApproach ? ke : (1 - debtToCapital) * ke + debtToCapital * preTaxCostOfDebt * (1 - DEFAULT_MARGINAL_TAX);
 
   return {
     approach,
@@ -148,7 +158,7 @@ export function deriveAssumptions(c: CompanyData, approach: Approach = isFinanci
     riskFreeRate: rf,
     equityRiskPremium: DEFAULT_ERP,
     beta,
-    preTaxCostOfDebt: rf + 0.015,
+    preTaxCostOfDebt,
     debtToCapital,
     waccOverride: null,
     terminalMethod: "perpetuity",
@@ -161,7 +171,11 @@ export function deriveAssumptions(c: CompanyData, approach: Approach = isFinanci
     otherAdjustments: 0,
     bookEquity: last?.equity != null && last.equity > 0 ? last.equity : undefined,
     sharesOutstanding: num(c.sharesOutstanding, 1),
+    dilutiveShares: Math.round(treasuryStockShares(c.dilutive, c.price)),
+    // Gross carryforwards, capped so a stale or state-level figure can't dominate.
+    nolBalance: Math.min(Math.max(0, num(c.nolCarryforward)), baseRevenue * 2),
     midYear: true,
+    marginOfSafety: 0.25,
   };
 }
 

@@ -85,7 +85,7 @@ export function rappaport(a: Assumptions, v: Valuation = runDcf(a)): RappaportRe
     const t = y.year;
     const dS = y.revenue - prevRevenue;
     const I = y.reinvestment;
-    const tax = y.ebit > 0 ? y.taxRate : 0;
+    const tax = y.ebit > 0 ? (y.ebit - y.nopat) / y.ebit : 0;
     const sva = (y.nopat - prevNopat) / (k * Math.pow(1 + k, t - 1)) - I / Math.pow(1 + k, t);
     const cashFlow = y.nopat - I;
     const pvCashFlow = cashFlow / Math.pow(1 + k, t);
@@ -128,7 +128,7 @@ export function rappaport(a: Assumptions, v: Valuation = runDcf(a)): RappaportRe
     pvResidual,
     corporateValue,
     equityValue,
-    valuePerShare: a.sharesOutstanding > 0 ? equityValue / a.sharesOutstanding : NaN,
+    valuePerShare: v.shareCount > 0 ? equityValue / v.shareCount : NaN,
     valueGrowthDuration: firstNonPositive === -1 ? n : firstNonPositive,
   };
 }

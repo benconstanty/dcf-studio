@@ -421,11 +421,13 @@ const DATA_LABELS: Record<DataKey, string> = {
   bookEquity: "book equity",
   riskFreeRate: "risk-free rate",
   beta: "beta",
+  dilutiveShares: "RSUs and options",
+  nolBalance: "tax-loss carryforwards",
 };
 
 function describeChange(k: DataKey, from: number | undefined, to: number | undefined, ccy: string) {
   const f = (x: number | undefined) =>
-    k === "riskFreeRate" ? pct(x, 2) : k === "beta" ? (x ?? NaN).toFixed(2) : k === "sharesOutstanding" ? big(x) : big(x, ccy);
+    k === "riskFreeRate" ? pct(x, 2) : k === "beta" ? (x ?? NaN).toFixed(2) : k === "sharesOutstanding" || k === "dilutiveShares" ? big(x) : big(x, ccy);
   return `${DATA_LABELS[k]} ${f(from)} → ${f(to)}`;
 }
 

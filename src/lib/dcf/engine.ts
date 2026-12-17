@@ -53,6 +53,8 @@ export function runDcf(a: Assumptions, firstFiscalYear = new Date().getFullYear(
     equityApproach && a.bookEquity != null && a.bookEquity > 0
       ? a.bookEquity
       : a.baseRevenue / Math.max(0.01, a.salesToCapital);
+  // Tax-loss carryforwards: losses shelter later profits from tax, and new losses add to them.
+  let nol = Math.max(0, a.nolBalance ?? 0);
 
   for (let t = 1; t <= n; t++) {
     const growth = growthForYear(a, t);
@@ -60,7 +62,16 @@ export function runDcf(a: Assumptions, firstFiscalYear = new Date().getFullYear(
     const margin = marginForYear(a, t);
     const ebit = revenue * margin;
     const taxRate = taxForYear(a, t);
-    const nopat = ebit > 0 ? ebit * (1 - taxRate) : ebit; // no tax on losses (simplified, no NOL schedule)
+    let taxable = ebit;
+    if (ebit > 0) {
+      const used = Math.min(nol, ebit);
+      nol -= used;
+      taxable = ebit - used;
+    } else {
+      nol += -ebit;
+      taxable = 0;
+    }
+    const nopat = ebit - taxable * taxRate;
     const reinvestment = (revenue - prevRevenue) / Math.max(0.01, a.salesToCapital);
     const fcff = nopat - reinvestment;
     const roic = investedCapital > 0 ? nopat / investedCapital : 0;
@@ -117,7 +128,8 @@ export function runDcf(a: Assumptions, firstFiscalYear = new Date().getFullYear(
   const equityValue = equityApproach
     ? totalPv - a.minorityInterest + a.otherAdjustments
     : totalPv + a.cash - a.debt - a.minorityInterest + a.otherAdjustments;
-  const valuePerShare = a.sharesOutstanding > 0 ? equityValue / a.sharesOutstanding : NaN;
+  const shareCount = a.sharesOutstanding + Math.max(0, a.dilutiveShares ?? 0);
+  const valuePerShare = shareCount > 0 ? equityValue / shareCount : NaN;
 
   // Cross-checks between the two terminal methods
   const exitBase = equityApproach ? last.nopat : last.ebit;
@@ -156,6 +168,7 @@ export function runDcf(a: Assumptions, firstFiscalYear = new Date().getFullYear(
     sumPvFcff,
     enterpriseValue,
     equityValue,
+    shareCount,
     valuePerShare,
     terminalShare,
     warnings,
