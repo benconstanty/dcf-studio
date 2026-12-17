@@ -249,6 +249,7 @@ export async function fetchEdgar(ticker: string, years = 10): Promise<EdgarResul
         return fy; // no quarterly data for this line: keep the annual figure
       };
       const inst = (k: keyof typeof TAGS, fy: number | null | undefined) => instantAt(pts(k), asOf) ?? fy ?? null;
+      const fyv = (k: keyof typeof TAGS) => g(s[k], lastFy.periodEnd);
       const revenue = flow("revenue", lastFy.revenue);
       if (revenue != null && revenue !== lastFy.revenue) {
         const fyExtras = extras(lastFy.periodEnd);
@@ -272,8 +273,12 @@ export async function fetchEdgar(ticker: string, years = 10): Promise<EdgarResul
           depreciation: flow("depreciation", lastFy.depreciation),
           capex: flow("capex", lastFy.capex),
           sbc: flow("sbc", lastFy.sbc),
-          cash: sum(inst("cash", null), inst("shortTermInvestments", null)) ?? lastFy.cash,
-          totalDebt: sum(inst("longTermDebt", null), inst("currentDebt", null), inst("shortTermBorrowings", null)) ?? lastFy.totalDebt,
+          // A component missing from the 10-Q keeps its annual value, so a partial tag set
+          // doesn't make debt or cash look tiny.
+          cash: sum(inst("cash", fyv("cash")), inst("shortTermInvestments", fyv("shortTermInvestments"))) ?? lastFy.cash,
+          totalDebt:
+            sum(inst("longTermDebt", fyv("longTermDebt")), inst("currentDebt", fyv("currentDebt")), inst("shortTermBorrowings", fyv("shortTermBorrowings"))) ??
+            lastFy.totalDebt,
           leaseLiabilities: inst("leases", null) ?? inst("leasesNoncurrent", null) ?? lastFy.leaseLiabilities,
           equity: inst("equity", lastFy.equity),
           minorityInterest: inst("minority", lastFy.minorityInterest),
@@ -282,14 +287,22 @@ export async function fetchEdgar(ticker: string, years = 10): Promise<EdgarResul
     }
   }
 
+  // Only figures from the latest annual report or close to it: an option count from 2012 is no help.
+  const recent = lastFy ? new Date(Date.parse(lastFy.periodEnd) - 400 * 86400_000).toISOString().slice(0, 10) : "";
   const latest = (m: Map<string, number>) => {
     const k = [...m.keys()].sort().at(-1);
-    return k ? m.get(k)! : null;
+    return k && k >= recent ? m.get(k)! : null;
   };
+  // The company's own treasury-stock dilution: diluted minus basic weighted shares in the latest year.
+  const basicSeries = annualSeries(unitPoints(facts, "us-gaap", "WeightedAverageNumberOfSharesOutstandingBasic", "shares") ?? [], "duration");
+  const fyEnd = lastFy?.periodEnd;
+  const dil = fyEnd ? dilutedSeries.get(fyEnd) : undefined;
+  const basic = fyEnd ? basicSeries.get(fyEnd) : undefined;
   const dilutive: DilutiveSecurities = {
     rsus: latest(s.rsus),
     options: latest(s.options),
     optionStrike: latest(s.optionStrike),
+    reportedDilution: dil != null && basic != null && dil >= basic && dil - basic < basic * 0.2 ? dil - basic : null,
   };
   const nolCarryforward = latest(s.nol);
 
@@ -301,7 +314,7 @@ export async function fetchEdgar(ticker: string, years = 10): Promise<EdgarResul
     sharesOutstanding,
     sharesAsOf,
     ttm,
-    dilutive: dilutive.rsus != null || dilutive.options != null ? dilutive : null,
+    dilutive: dilutive.rsus != null || dilutive.options != null || dilutive.reportedDilution != null ? dilutive : null,
     nolCarryforward,
   };
 }

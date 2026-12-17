@@ -63,6 +63,8 @@ export interface DilutiveSecurities {
   rsus: number | null; // unvested restricted stock units, shares
   options: number | null; // options outstanding, shares
   optionStrike: number | null; // weighted average exercise price
+  /** Diluted minus basic weighted-average shares in the latest 10-K: the company's own treasury-stock count. */
+  reportedDilution?: number | null;
 }
 
 export interface CompanyData {
