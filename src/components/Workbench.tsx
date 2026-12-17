@@ -36,11 +36,12 @@ import { MultiplesTab } from "./tabs/MultiplesTab";
 import { QualityTab } from "./tabs/QualityTab";
 import { ReturnsTab } from "./tabs/ReturnsTab";
 import { StoryTab } from "./tabs/StoryTab";
+import { MacroTab } from "./tabs/MacroTab";
 import { Scorecard } from "./Scorecard";
 import { insights } from "@/lib/insights";
 import type { TabId } from "@/lib/learn";
 
-/** Tabs in four groups: value it, test it against the market, judge the business, write it up. */
+/** Tabs in five groups: value it, test it against the market, judge the business, time it, write it up. */
 const TAB_GROUPS: { label: string; tabs: { id: TabId; label: string }[] }[] = [
   {
     label: "Valuation",
@@ -66,6 +67,10 @@ const TAB_GROUPS: { label: string; tabs: { id: TabId; label: string }[] }[] = [
       { id: "returns", label: "Returns & capital" },
       { id: "drivers", label: "Value drivers" },
     ],
+  },
+  {
+    label: "Timing",
+    tabs: [{ id: "macro", label: "Macro & Timing" }],
   },
   {
     label: "Narrative",
@@ -461,6 +466,7 @@ function Ready() {
           {tab === "multiples" && <MultiplesTab c={c} x={x} price={price} />}
           {tab === "quality" && <QualityTab c={c} a={liveA} x={x} />}
           {tab === "returns" && <ReturnsTab c={c} v={v} x={x} />}
+          {tab === "macro" && <MacroTab sector={c.sector} />}
           {tab === "story" && <StoryTab c={c} a={liveA} v={v} x={x} price={price} weighted={sv.weighted} />}
           {tab === "brief" && <BriefTab c={c} a={liveA} price={price} />}
         </div>
