@@ -513,6 +513,7 @@ export type TabId =
   | "quality"
   | "returns"
   | "drivers"
+  | "macro"
   | "story"
   | "brief";
 
