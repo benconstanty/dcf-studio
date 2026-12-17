@@ -106,7 +106,7 @@ export const SECTOR_ETFS: { symbol: string; label: string; sector?: string }[] =
 ];
 
 export const BENCHMARK = "SPY";
-export const COMMODITIES = ["CL=F", "HG=F", "GC=F"] as const;
+export const COMMODITIES = ["CL=F", "HG=F", "GC=F", "DX-Y.NYB"] as const;
 
 /** The sector SPDR for a Yahoo sector name, e.g. "Technology" → XLK. */
 export const sectorEtf = (sector?: string | null) => SECTOR_ETFS.find((s) => s.sector && s.sector === sector)?.symbol ?? null;
@@ -468,19 +468,21 @@ export function buildIndicators(fred: Record<string, Point[]>, yahoo: Record<str
 
   // Dollar and commodities.
   {
-    const usd = f("DTWEXBGS");
+    // FRED's broad dollar, or the ICE dollar index (DXY) from Yahoo when FRED is out of reach.
+    const broad = f("DTWEXBGS");
+    const usd = broad.length ? broad : (yahoo["DX-Y.NYB"] ?? []);
     const c = pctChangeOver(usd, D3M);
     push(
       indicator(
         {
           id: "dollar",
-          label: "Broad dollar index",
+          label: broad.length ? "Broad dollar index" : "Dollar index (DXY)",
           group: "dollar",
           unit: "index",
           axis: "liquidity",
           vote: neg(sign(c, 0.01)),
           reading: c == null ? "" : `${pctTxt(c)} in 3 months: ${c > 0.01 ? "a stronger dollar tightens global liquidity" : c < -0.01 ? "a weaker dollar eases global liquidity" : "little change"}.`,
-          source: "FRED DTWEXBGS",
+          source: broad.length ? "FRED DTWEXBGS" : "Yahoo DX-Y.NYB",
         },
         usd,
       ),

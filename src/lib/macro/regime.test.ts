@@ -176,3 +176,29 @@ describe("rate sensitivity", () => {
     expect(shiftRates(a, 0.01).waccOverride).toBeNull();
   });
 });
+
+import { parseDatedCsv, parseEffr, parseReverseRepo, parseTga } from "./fallback-parse";
+
+describe("keyless fallbacks", () => {
+  it("parses Treasury and Chicago Fed CSVs", () => {
+    const t = parseDatedCsv('Date,"1 Mo","3 Mo","2 Yr","10 Yr"\n12/16/2026,4.1,4.0,3.5,4.2\n12/15/2026,4.1,4.0,3.6,4.3\n', "2 Yr");
+    expect(t).toEqual([
+      { d: "2026-12-15", v: 3.6 },
+      { d: "2026-12-16", v: 3.5 },
+    ]);
+    expect(parseDatedCsv("Friday_of_Week,NFCI,ANFCI\r\n01/08/1971,0.594,0.588\r\n", "NFCI")).toEqual([{ d: "1971-01-08", v: 0.594 }]);
+    expect(parseDatedCsv("Date,X\n", "Y")).toEqual([]);
+  });
+  it("parses NY Fed and Fiscal Data JSON", () => {
+    expect(parseEffr({ refRates: [{ effectiveDate: "2026-12-16", percentRate: 4.14 }] })).toEqual([{ d: "2026-12-16", v: 4.14 }]);
+    expect(parseReverseRepo({ repo: { operations: [{ operationDate: "2026-12-16", totalAmtAccepted: 5_000_000_000, term: "Overnight" }] } })).toEqual([{ d: "2026-12-16", v: 5 }]);
+    expect(
+      parseTga({
+        data: [
+          { record_date: "2026-12-15", account_type: "Treasury General Account (TGA) Opening Balance", open_today_bal: "1", close_today_bal: "null" },
+          { record_date: "2026-12-15", account_type: "Treasury General Account (TGA) Closing Balance", open_today_bal: "850000", close_today_bal: "null" },
+        ],
+      }),
+    ).toEqual([{ d: "2026-12-15", v: 850000 }]);
+  });
+});
