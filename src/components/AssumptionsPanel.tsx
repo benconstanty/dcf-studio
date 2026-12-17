@@ -93,7 +93,7 @@ export function AssumptionsPanel() {
           hint={
             T.eq
               ? "Revenue added per $1 of new book equity. Higher means growth needs less retained profit."
-              : "Revenue added per $1 invested. Higher means growth is cheaper to fund."
+              : "Revenue added per $1 invested. Higher means growth is cheaper to fund. Split into fixed and working capital under Value drivers."
           }
         />
       </Group>

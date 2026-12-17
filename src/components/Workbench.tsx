@@ -28,6 +28,7 @@ import { ModelTab } from "./tabs/ModelTab";
 import { ScenariosTab } from "./tabs/ScenariosTab";
 import { SensitivityTab } from "./tabs/SensitivityTab";
 import { ImpliedTab } from "./tabs/ImpliedTab";
+import { DriversTab } from "./tabs/DriversTab";
 import { HistoryTab } from "./tabs/HistoryTab";
 import { OwnershipTab } from "./tabs/OwnershipTab";
 import { BriefTab } from "./tabs/BriefTab";
@@ -37,6 +38,7 @@ const TABS = [
   { id: "scenarios", label: "Scenarios" },
   { id: "sensitivity", label: "Sensitivity" },
   { id: "implied", label: "Market-implied" },
+  { id: "drivers", label: "Value drivers" },
   { id: "history", label: "History" },
   { id: "ownership", label: "Ownership" },
   { id: "brief", label: "Brief for Claude" },
@@ -400,6 +402,7 @@ function Ready() {
           {tab === "scenarios" && <ScenariosTab a={a} currency={c.currency} price={price} />}
           {tab === "sensitivity" && <SensitivityTab a={a} currency={c.currency} price={price} />}
           {tab === "implied" && <ImpliedTab a={a} c={c} price={price} base={v.valuePerShare} />}
+          {tab === "drivers" && <DriversTab v={v} a={liveA} currency={c.currency} lastFy={lastFy} />}
           {tab === "history" && <HistoryTab c={c} />}
           {tab === "ownership" && <OwnershipTab ticker={c.ticker} sharesOutstanding={liveA.sharesOutstanding} />}
           {tab === "brief" && <BriefTab c={c} a={liveA} price={price} />}

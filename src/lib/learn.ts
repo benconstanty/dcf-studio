@@ -324,6 +324,45 @@ export const LESSONS = {
     what: "Hundreds of runs with growth, margin, discount rate and reinvestment varied together.",
     think: "A reminder that value is a distribution. The share of outcomes above today's price is a rough probability that you're right.",
   },
+  rappaport: {
+    title: "Rappaport's seven value drivers",
+    what: "Alfred Rappaport's shareholder value model (Creating Shareholder Value, 1986) reduces any DCF to seven drivers: sales growth, operating margin, cash tax rate, incremental fixed and working capital investment, value growth duration and cost of capital.",
+    think:
+      "Each line shows the value per share if that one driver moves a step in the company's favour. Management controls the first five through strategy and operations; the market sets the cost of capital. Mauboussin and Rappaport later built expectations investing on the same drivers.",
+    rule: "Find the one or two drivers that move value most, then judge whether the price already expects them.",
+  },
+  fixedCapital: {
+    title: "Incremental fixed capital investment",
+    what: "Capital spending above depreciation, per $1 of new revenue. Rappaport's fourth driver.",
+    think:
+      "The default comes from the last three years of capex minus depreciation, divided by the revenue added. It moves sales to capital, so it changes value everywhere in the app.",
+    rule: "Capital-intensive businesses need 30–60¢ of net capex per new dollar of sales; software needs almost none.",
+  },
+  workingCapital: {
+    title: "Incremental working capital investment",
+    what: "Receivables and inventory, net of payables, tied up by each $1 of new revenue. Rappaport's fifth driver.",
+    think:
+      "The default is total reinvestment less fixed capital, so it also absorbs anything else growth needs, such as acquisitions or capitalised software. Businesses paid upfront, like subscriptions or retailers that pay suppliers late, can run it near zero or below.",
+  },
+  valueGrowthDuration: {
+    title: "Value growth duration",
+    what: "How many years growth keeps adding value: Rappaport's name for the competitive advantage period.",
+    think:
+      "In this model it is the years at high growth; the count of years with positive shareholder value added shows how long that growth really creates value. Mauboussin's market-implied version is the period the price needs.",
+  },
+  thresholdMargin: {
+    title: "Threshold margin",
+    what: "The operating margin at which a year's growth just earns the cost of capital: shareholder value added is zero.",
+    think:
+      "Above the threshold, growth adds value; below it, every extra dollar of sales destroys value. The incremental threshold margin applies the same test to the new revenue alone.",
+    rule: "A company growing below its threshold margin should grow slower, not faster.",
+  },
+  sva: {
+    title: "Shareholder value added",
+    what: "The value each year's growth adds: the rise in after-tax operating profit, capitalised as a no-growth perpetuity, minus the investment it took, discounted to today.",
+    think:
+      "Rappaport's value is today's profit as a perpetuity (pre-strategy value) plus the SVA of every forecast year. It assumes no value from growth after the forecast, so it sits below your model when the terminal return on new capital is above the cost of capital.",
+  },
   brief: {
     title: "Brief for Claude",
     what: "Everything in your model, written up as a brief you can paste into Claude.",
@@ -334,7 +373,7 @@ export const LESSONS = {
 
 export type LessonId = keyof typeof LESSONS;
 
-export type TabId = "model" | "scenarios" | "sensitivity" | "implied" | "history" | "ownership" | "brief";
+export type TabId = "model" | "scenarios" | "sensitivity" | "implied" | "drivers" | "history" | "ownership" | "brief";
 
 export interface TourStep {
   target?: string; // data-tour id; omitted for a centred card
@@ -477,6 +516,14 @@ export const TOUR: TourStep[] = [
     lesson: "tornado",
     title: "Focus your research",
     body: "The longest bars are the assumptions that matter. Spend your time on those, and get comfortable with the range of outcomes on the right.",
+  },
+  {
+    target: "tab-drivers",
+    tab: "drivers",
+    lesson: "rappaport",
+    title: "Rappaport's value drivers",
+    body:
+      "The same model read through Alfred Rappaport's seven value drivers. The threshold margin shows the margin growth needs to add value, and shareholder value added shows how much each forecast year contributes.",
   },
   {
     target: "tab-brief",
