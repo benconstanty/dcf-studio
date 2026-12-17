@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import https from "node:https";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,5 +29,19 @@ export async function GET() {
       }
     }),
   );
-  return NextResponse.json(out);
+  const h1 = await new Promise<unknown>((resolve) => {
+    const t = Date.now();
+    const req = https.get(
+      "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10&cosd=2026-12-01",
+      { headers: { "User-Agent": "Mozilla/5.0 (compatible; DCF-Studio/1.0)", Accept: "text/csv,*/*" }, timeout: 10_000 },
+      (res) => {
+        let body = "";
+        res.on("data", (c) => (body += c));
+        res.on("end", () => resolve({ via: "node:https", status: res.statusCode, ms: Date.now() - t, body: body.slice(0, 160) }));
+      },
+    );
+    req.on("error", (e) => resolve({ via: "node:https", error: e.message }));
+    req.on("timeout", () => req.destroy(new Error("timeout")));
+  });
+  return NextResponse.json([...out, h1]);
 }
