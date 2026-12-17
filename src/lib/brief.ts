@@ -7,6 +7,11 @@ import { insights, MULTIPLE_KEYS } from "@/lib/insights";
 import { MULTIPLE_LABELS, RATING_SOURCE } from "@/lib/dcf/quality";
 import { big, money, mult, pct } from "@/lib/format";
 import { terms } from "@/lib/learn";
+import { computeWacc } from "@/lib/dcf/engine";
+import { sectorEtf, type MacroSnapshot } from "@/lib/macro/regime";
+import type { TimingData } from "@/lib/macro/timing";
+import { rateSensitivity } from "@/lib/macro/rates";
+import { forwardView, setupChecks, suggestSize } from "@/lib/macro/trade";
 
 /**
  * A structured markdown brief to paste into Claude. It carries the numbers and the open
@@ -20,6 +25,7 @@ export function buildBrief(
   notes: string,
   story?: Story,
   journal?: JournalEntry[],
+  timing?: { macro: MacroSnapshot | null; stock: TimingData | null },
 ) {
   const v = runDcf(a);
   const x = insights(c, a, price, v);
@@ -41,7 +47,7 @@ export function buildBrief(
   const lines = [
     `# Valuation brief: ${c.name} (${c.ticker})`,
     "",
-    `Please act as a sceptical buy-side analyst. Using the model below, help me build the investment narrative: what story do these numbers tell, which assumptions carry the value, what would have to be true for the bull and bear cases, and what evidence I should look for. Challenge any assumption that looks inconsistent with the history, the base rates, the multiples or the Street, and say whether the quality and credit checks change how much you trust the base year. Finish with a one-paragraph thesis, three key risks, and the two or three metrics to monitor.`,
+    `Please act as a sceptical buy-side analyst. Using the model below, help me build the investment narrative: what story do these numbers tell, which assumptions carry the value, what would have to be true for the bull and bear cases, and what evidence I should look for. Challenge any assumption that looks inconsistent with the history, the base rates, the multiples or the Street, and say whether the quality and credit checks change how much you trust the base year. Then weigh the macro and timing section the way Druckenmiller would: is liquidity with or against this idea, what will the market pay 18 months out, and does the price action confirm it? Finish with a one-paragraph thesis, three key risks, and the two or three metrics to monitor.`,
     "",
     `## Snapshot`,
     `- Sector: ${c.sector ?? "n/a"} / ${c.industry ?? "n/a"}`,
@@ -140,6 +146,7 @@ export function buildBrief(
     `- Rappaport value (no growth after the forecast): ${money(rap.valuePerShare, ccy)} per share vs ${money(v.valuePerShare, ccy)} in the base DCF`,
     "",
     v.warnings.length ? `## Model warnings\n${v.warnings.map((w) => `- ${w}`).join("\n")}\n` : "",
+    timing ? macroSection(c, a, price, v.valuePerShare, story, timing.macro, timing.stock) : "",
     story ? storySection(story, v.years.at(-1)?.revenue ?? NaN, a.forecastYears, ccy) : "",
     journal?.length
       ? `## Decision journal (latest ${Math.min(3, journal.length)})\n${journal
@@ -179,4 +186,59 @@ function storySection(st: Story, finalRevenue: number, years: number, ccy: strin
   if (st.risks?.trim()) lines.push(`- Risks: ${st.risks.trim()}`);
   if (st.killCriteria?.trim()) lines.push(`- I'm wrong if: ${st.killCriteria.trim()}`);
   return lines.length ? `## My story\n${lines.join("\n")}\n` : "";
+}
+
+const sgn = (x: number | null | undefined, d = 1) => (x == null || !Number.isFinite(x) ? "n/a" : `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(d)}%`);
+
+function macroSection(
+  c: CompanyData,
+  a: Assumptions,
+  price: number | null,
+  value: number,
+  story: Story | undefined,
+  m: MacroSnapshot | null,
+  t: TimingData | null,
+): string {
+  const ccy = c.currency;
+  const out: string[] = ["## Macro and timing (Druckenmiller lens)"];
+  if (m) {
+    const r = m.regime;
+    out.push(`- Regime: ${r.name}. Liquidity votes ${r.liquidity.score >= 0 ? "+" : "−"}${Math.abs(r.liquidity.score)} of ${r.liquidity.votes}; growth votes ${r.growth.score >= 0 ? "+" : "−"}${Math.abs(r.growth.score)} of ${r.growth.votes}.`);
+    for (const i of m.indicators.filter((i) => i.reading)) out.push(`  - ${i.label}: ${i.reading}`);
+    const etf = sectorEtf(c.sector);
+    const rank = etf ? m.sectors.findIndex((s) => s.symbol === etf) : -1;
+    if (etf && rank >= 0) out.push(`- Sector ${etf} ranks ${rank + 1} of ${m.sectors.length} on relative strength vs SPY${r.favoured.includes(etf) ? ", and is among the usual leaders in this regime" : ""}.`);
+    const lead = m.sectors.slice(0, 3).map((s) => s.label).join(", ");
+    if (lead) out.push(`- Leading groups: ${lead}.`);
+  }
+  if (t?.trend) {
+    out.push(`- Trend: ${t.trend.verdict} (${sgn(t.trend.vs50)} vs 50-day, ${sgn(t.trend.vs200)} vs 200-day, ${sgn(t.trend.fromHigh)} from 52-week high).`);
+  }
+  if (t?.vsMarket) out.push(`- Relative strength vs ${t.vsMarket.against}: ${t.vsMarket.verdict ?? "n/a"} (3m ${sgn(t.vsMarket.rel3m)}, 6m ${sgn(t.vsMarket.rel6m)}, 12m ${sgn(t.vsMarket.rel12m)}).`);
+  if (t?.vsSector) out.push(`- Relative strength vs ${t.vsSector.against}: ${t.vsSector.verdict ?? "n/a"} (3m ${sgn(t.vsSector.rel3m)}, 6m ${sgn(t.vsSector.rel6m)}).`);
+  if (t?.revisions) {
+    const rows = t.revisions.periods.map((p) => `${p.label.toLowerCase()} ${money(p.current, ccy)} (${sgn(p.chg90)} in 90 days)`).join("; ");
+    out.push(`- EPS estimates ${t.revisions.verdict?.toLowerCase() ?? "n/a"}: ${rows}.`);
+  }
+  const rs = rateSensitivity(a);
+  const at = (s: number) => rs.rows.find((r) => r.shift === s)?.value;
+  out.push(`- Rate sensitivity: ${money(at(-0.01), ccy)} per share if rates fall 1 point, ${money(at(0.01), ccy)} if they rise 1 point (about ${rs.duration == null ? "n/a" : `${Math.abs(rs.duration * 100).toFixed(0)}%`} per point).`);
+  const next = c.street?.years.find((y) => y.label.startsWith("Next"));
+  const eps = story?.forwardEps ?? (next?.eps && next.eps > 0 ? next.eps : null);
+  const pe = story?.forwardPe ?? (eps && price ? Math.min(80, Math.max(5, price / eps)) : 20);
+  const ke = computeWacc(a).costOfEquity;
+  const fwd = eps ? forwardView(eps, pe, price, ke) : null;
+  if (fwd)
+    out.push(
+      `- 18 months out: ${money(fwd.eps, ccy)} EPS × ${pe.toFixed(1)}× = ${money(fwd.target, ccy)} (${sgn(fwd.annualReturn)} a year from today; ${money(fwd.presentValue, ccy)} discounted back vs DCF ${money(value, ccy)}).`,
+    );
+  const checks = setupChecks(m, t, c.sector);
+  const known = checks.filter((k) => k.ok != null);
+  if (known.length) out.push(`- Setup: ${known.filter((k) => k.ok).length} of ${known.length} line up (${known.map((k) => `${k.label.toLowerCase()}: ${k.ok ? "yes" : "no"}`).join("; ")}).`);
+  if (story?.conviction) {
+    const sz = suggestSize(story.conviction, t?.trend?.vol ?? null, checks);
+    out.push(`- My conviction: ${story.conviction} of 5; suggested starting size ${pct(sz.size, 1)} of the portfolio.`);
+  }
+  if (story?.stopPrice) out.push(`- My exit line: ${money(story.stopPrice, ccy)}${price ? ` (price is ${sgn(price / story.stopPrice - 1)} from it)` : ""}.`);
+  return out.join("\n") + "\n";
 }

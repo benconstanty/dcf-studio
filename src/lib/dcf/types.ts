@@ -236,6 +236,11 @@ export interface Story {
   risks?: string;
   /** What would make you sell or admit you were wrong. */
   killCriteria?: string;
+  /** The trade: conviction 1–5, the forward EPS and P/E for the 18-month view, and the exit price. */
+  conviction?: number;
+  forwardEps?: number;
+  forwardPe?: number;
+  stopPrice?: number;
 }
 
 /** A dated snapshot for the decision journal. */

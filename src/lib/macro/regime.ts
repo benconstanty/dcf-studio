@@ -373,7 +373,7 @@ export function buildIndicators(fred: Record<string, Point[]>, yahoo: Record<str
           axis: "liquidity",
           vote: neg(sign(c, 0.03)),
           reading: last == null ? "" : `${last < 0 ? "Looser" : "Tighter"} than average${c == null ? "." : c > 0.03 ? ", and tightening." : c < -0.03 ? ", and loosening." : ", little changed."}`,
-          source: "FRED NFCI (Chicago Fed)",
+          source: "FRED NFCI",
         },
         nfci,
       ),
@@ -551,8 +551,14 @@ export function sectorStrength(closes: Record<string, Point[]>): SectorStrength[
   }).sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity));
 }
 
+/** Readings older than this don't vote: a source that stopped updating shouldn't steer the regime. */
+export const STALE_DAYS = 75;
+
 export function buildSnapshot(fred: Record<string, Point[]>, yahoo: Record<string, Point[]>, missing: string[], now = new Date()): MacroSnapshot {
-  const indicators = buildIndicators(fred, yahoo);
+  const cutoff = new Date(now.getTime() - STALE_DAYS * 86400_000).toISOString().slice(0, 10);
+  const indicators = buildIndicators(fred, yahoo).map((i) =>
+    i.asOf && i.asOf < cutoff ? { ...i, vote: null, reading: `Stale: the latest reading is from ${i.asOf}, so it doesn't vote.` } : i,
+  );
   return {
     asOf: now.toISOString(),
     indicators,

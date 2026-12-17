@@ -6,6 +6,9 @@ import { useModel, useUi } from "@/lib/store";
 import type { Insights } from "@/lib/insights";
 import type { LessonId, TabId } from "@/lib/learn";
 import { money, mult, pct, signedPct } from "@/lib/format";
+import { useMacro } from "./tabs/MacroTab";
+import { useTiming } from "./tabs/StockTiming";
+import { setupChecks } from "@/lib/macro/trade";
 
 type Tone = "up" | "down" | "warn" | undefined;
 
@@ -36,6 +39,12 @@ export function Scorecard({ x, price, currency }: { x: Insights; price: number |
   const multMed = x.multiples.range[multKey]?.median;
   const st = x.street[0];
   const roicNow = x.ep.at(-1)?.roic;
+  const company = useModel((s) => s.company);
+  const { data: macro } = useMacro();
+  const { data: timing } = useTiming(company?.ticker ?? "DEMO", company?.sector);
+  const checks = setupChecks(macro, timing, company?.sector);
+  const known = checks.filter((k) => k.ok != null).length;
+  const passed = checks.filter((k) => k.ok).length;
   const spread = x.ep.at(-1)?.spread;
 
   const tiles: Tile[] = [
@@ -105,6 +114,15 @@ export function Scorecard({ x, price, currency }: { x: Insights; price: number |
       tone: ok(spread) ? (spread > 0.02 ? "up" : spread < 0 ? "down" : "warn") : undefined,
       tab: "returns",
     },
+    {
+      id: "timing",
+      label: "Timing setup",
+      info: "timingSetup",
+      value: known ? `${passed}/${known}` : "–",
+      sub: macro ? macro.regime.name : "Loading macro data",
+      tone: known ? (passed / known >= 0.75 ? "up" : passed / known <= 0.4 ? "down" : "warn") : undefined,
+      tab: "macro",
+    },
   ];
 
   const toneClass = (t: Tone) => (t === "up" ? "text-up" : t === "down" ? "text-down" : t === "warn" ? "text-brass" : "text-ink");
@@ -144,7 +162,7 @@ export function Scorecard({ x, price, currency }: { x: Insights; price: number |
           )}
         </div>
       </header>
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7">
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8">
         {tiles.map((t) => (
           <div
             key={t.id}

@@ -469,7 +469,7 @@ function Ready() {
           {tab === "returns" && <ReturnsTab c={c} v={v} x={x} />}
           {tab === "macro" && (
             <MacroTab sector={c.sector}>
-              <StockTiming ticker={c.ticker} sector={c.sector} a={liveA} price={price} currency={c.currency} />
+              <StockTiming c={c} a={liveA} price={price} value={v.valuePerShare} />
             </MacroTab>
           )}
           {tab === "story" && <StoryTab c={c} a={liveA} v={v} x={x} price={price} weighted={sv.weighted} />}

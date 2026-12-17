@@ -202,3 +202,46 @@ describe("keyless fallbacks", () => {
     ).toEqual([{ d: "2026-12-15", v: 850000 }]);
   });
 });
+
+import { annualVol, forwardView, setupChecks, suggestSize } from "./trade";
+
+describe("the trade", () => {
+  it("values 18 months out", () => {
+    const f = forwardView(10, 20, 150, 0.1)!;
+    expect(f.target).toBe(200);
+    expect(f.presentValue).toBeCloseTo(200 / 1.1 ** 1.5, 8);
+    expect(f.annualReturn).toBeCloseTo((200 / 150) ** (1 / 1.5) - 1, 8);
+    expect(forwardView(-1, 20, 100, 0.1)).toBeNull();
+  });
+  it("sizes by conviction, volatility and setup", () => {
+    const allOk = [1, 2, 3, 4, 5].map((i) => ({ id: String(i), label: "", ok: true, detail: "" }));
+    const noneOk = allOk.map((k) => ({ ...k, ok: false }));
+    expect(suggestSize(4, 0.3, allOk).size).toBeCloseTo(0.125, 10); // 10% × 1 × 1.25
+    expect(suggestSize(4, 0.6, noneOk).size).toBeCloseTo(0.04, 10); // 10% × 0.5 × 0.75 = 3.75% → 4%
+    expect(suggestSize(1, null, []).size).toBe(0.01);
+  });
+  it("checks the setup and copes with no data", () => {
+    const c = setupChecks(null, null, "Technology");
+    expect(c).toHaveLength(5);
+    expect(c.every((k) => k.ok === null)).toBe(true);
+  });
+  it("annualises volatility", () => {
+    const alt = Array.from({ length: 200 }, (_, i) => 100 * (i % 2 ? 1.01 : 1));
+    expect(annualVol(alt)).toBeGreaterThan(0.1);
+    expect(annualVol([1, 2, 3])).toBeNull();
+  });
+});
+
+import { buildSnapshot } from "./regime";
+
+describe("stale data", () => {
+  it("drops the vote of a series that stopped updating", () => {
+    const old = daily("2025-01-01", 200, (i) => -0.5 + i * 0.01);
+    const s = buildSnapshot({ NFCI: old }, {}, [], new Date("2026-12-17T00:00:00Z"));
+    const n = s.indicators.find((i) => i.id === "nfci")!;
+    expect(n.vote).toBeNull();
+    expect(n.reading).toMatch(/Stale/);
+    const fresh = buildSnapshot({ NFCI: old }, {}, [], new Date("2025-07-25T00:00:00Z"));
+    expect(fresh.indicators.find((i) => i.id === "nfci")!.vote).toBe(-1);
+  });
+});
