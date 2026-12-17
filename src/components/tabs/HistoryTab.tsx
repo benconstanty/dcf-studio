@@ -6,8 +6,10 @@ import { big, mm, pct } from "@/lib/format";
 import type { CompanyData } from "@/lib/dcf/types";
 
 export function HistoryTab({ c }: { c: CompanyData }) {
-  const h = c.historicals;
+  // The trailing twelve months, when the 10-Qs give them, sit after the last fiscal year.
+  const h = c.ttm ? [...c.historicals, c.ttm] : c.historicals;
   const m = historicalMetrics(h);
+  const colLabel = (i: number) => (c.ttm && i === h.length - 1 ? "TTM" : `FY${String(h[i].fiscalYear).slice(-2)}`);
   if (!h.length)
     return (
       <Panel title="Reported history">
@@ -17,10 +19,10 @@ export function HistoryTab({ c }: { c: CompanyData }) {
       </Panel>
     );
 
-  const data = m.map((x) => ({ fy: `FY${String(x.fiscalYear).slice(-2)}`, revenue: (x.revenue ?? 0) / 1e6, margin: x.operatingMargin }));
+  const data = m.map((x, i) => ({ fy: colLabel(i), revenue: (x.revenue ?? 0) / 1e6, margin: x.operatingMargin }));
   const rows: { label: string; get: (i: number) => string; sub?: boolean; strong?: boolean }[] = [
     { label: "Revenue", get: (i) => mm(h[i].revenue), strong: true },
-    { label: "Growth", get: (i) => pct(m[i].growth), sub: true },
+    { label: "Growth", get: (i) => (colLabel(i) === "TTM" ? "–" : pct(m[i].growth)), sub: true },
     { label: "Operating income", get: (i) => mm(h[i].operatingIncome) },
     { label: "Operating margin", get: (i) => pct(m[i].operatingMargin), sub: true },
     { label: "Pre-tax income", get: (i) => mm(h[i].pretaxIncome) },
@@ -29,6 +31,9 @@ export function HistoryTab({ c }: { c: CompanyData }) {
     { label: "Net income", get: (i) => mm(h[i].netIncome) },
     { label: "D&A", get: (i) => mm(h[i].depreciation) },
     { label: "Capex", get: (i) => mm(h[i].capex) },
+    { label: "Operating cash flow", get: (i) => mm(h[i].operatingCashFlow) },
+    { label: "R&D", get: (i) => mm(h[i].rnd) },
+    { label: "Interest expense", get: (i) => mm(h[i].interestExpense) },
     { label: "Stock-based comp", get: (i) => mm(h[i].sbc) },
     { label: "SBC % revenue", get: (i) => pct(m[i].sbcPct), sub: true },
     { label: "Cash & investments", get: (i) => mm(h[i].cash) },
@@ -65,9 +70,9 @@ export function HistoryTab({ c }: { c: CompanyData }) {
             <thead>
               <tr className="text-[12px] text-muted">
                 <th className="sticky left-0 bg-surface pb-2" />
-                {h.map((y) => (
-                  <th key={y.periodEnd} className="pb-2 pl-3 font-medium" title={`Period ending ${y.periodEnd}`}>
-                    FY{String(y.fiscalYear).slice(-2)}
+                {h.map((y, i) => (
+                  <th key={y.periodEnd} className={`pb-2 pl-3 font-medium ${colLabel(i) === "TTM" ? "text-brass" : ""}`} title={`Period ending ${y.periodEnd}`}>
+                    {colLabel(i)}
                   </th>
                 ))}
               </tr>

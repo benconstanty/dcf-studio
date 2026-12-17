@@ -32,17 +32,52 @@ import { DriversTab } from "./tabs/DriversTab";
 import { HistoryTab } from "./tabs/HistoryTab";
 import { OwnershipTab } from "./tabs/OwnershipTab";
 import { BriefTab } from "./tabs/BriefTab";
+import { MultiplesTab } from "./tabs/MultiplesTab";
+import { QualityTab } from "./tabs/QualityTab";
+import { ReturnsTab } from "./tabs/ReturnsTab";
+import { StoryTab } from "./tabs/StoryTab";
+import { Scorecard } from "./Scorecard";
+import { insights } from "@/lib/insights";
+import type { TabId } from "@/lib/learn";
 
-const TABS = [
-  { id: "model", label: "Model" },
-  { id: "scenarios", label: "Scenarios" },
-  { id: "sensitivity", label: "Sensitivity" },
-  { id: "implied", label: "Market-implied" },
-  { id: "drivers", label: "Value drivers" },
-  { id: "history", label: "History" },
-  { id: "ownership", label: "Ownership" },
-  { id: "brief", label: "Brief for Claude" },
-] as const;
+/** Tabs in four groups: value it, test it against the market, judge the business, write it up. */
+const TAB_GROUPS: { label: string; tabs: { id: TabId; label: string }[] }[] = [
+  {
+    label: "Valuation",
+    tabs: [
+      { id: "model", label: "Model" },
+      { id: "scenarios", label: "Scenarios" },
+      { id: "sensitivity", label: "Sensitivity" },
+    ],
+  },
+  {
+    label: "Expectations",
+    tabs: [
+      { id: "implied", label: "Market-implied" },
+      { id: "multiples", label: "Multiples & Street" },
+      { id: "ownership", label: "Ownership" },
+    ],
+  },
+  {
+    label: "Business quality",
+    tabs: [
+      { id: "history", label: "History" },
+      { id: "quality", label: "Quality" },
+      { id: "returns", label: "Returns & capital" },
+      { id: "drivers", label: "Value drivers" },
+    ],
+  },
+  {
+    label: "Narrative",
+    tabs: [
+      { id: "story", label: "Story" },
+      { id: "brief", label: "Brief for Claude" },
+    ],
+  },
+];
+const TABS = TAB_GROUPS.flatMap((g) => g.tabs);
+/** Number keys 1–9 then 0 reach the first ten tabs. */
+const keyFor = (i: number) => (i < 9 ? String(i + 1) : i === 9 ? "0" : null);
 
 
 function blankCompany(ticker: string): CompanyData {
@@ -172,8 +207,8 @@ function Ready() {
       const el = e.target as HTMLElement;
       if (useUi.getState().tourOpen) return;
       if (e.metaKey || e.ctrlKey || e.altKey || el.closest("input, textarea, select, [contenteditable]")) return;
-      const i = Number(e.key) - 1;
-      if (i >= 0 && i < TABS.length) setTab(TABS[i].id);
+      const i = e.key === "0" ? 9 : Number(e.key) - 1;
+      if (i >= 0 && i < TABS.length && /^[0-9]$/.test(e.key)) setTab(TABS[i].id);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -184,6 +219,7 @@ function Ready() {
   const v = useMemo(() => runDcf(liveA), [liveA]);
   const sv = useMemo(() => scenarioValues(a, scenarios), [a, scenarios]);
   const mc = useMemo(() => monteCarlo(a, 600), [a]);
+  const x = useMemo(() => insights(c, liveA, price, v), [c, liveA, price, v]);
 
   const lastFy = c.historicals.at(-1)?.fiscalYear ?? new Date().getFullYear() - 1;
   const upside = price ? v.valuePerShare / price - 1 : NaN;
@@ -235,7 +271,7 @@ function Ready() {
               ["SHARES", big(liveA.sharesOutstanding)],
               ["BETA", c.beta != null ? c.beta.toFixed(2) : "–"],
               ["UST10Y", pct(c.riskFreeRate, 2)],
-              ["HIST", `${c.historicals.length}Y`],
+              ["HIST", `${c.historicals.length}Y${c.ttm ? " + TTM" : ""}`],
             ].map(([k, val]) => (
               <div key={k} className="flex gap-1.5">
                 <dt className="text-brass">{k}</dt>
@@ -345,6 +381,8 @@ function Ready() {
       <PriceChart ticker={c.ticker} exchange={c.exchange} />
       </div>
 
+      <Scorecard x={x} price={price} currency={c.currency} />
+
       {warnings.length > 0 && (
         <ul className="mt-4 grid gap-1.5">
           {warnings.map((w) => (
@@ -372,30 +410,43 @@ function Ready() {
         </aside>
 
         <div className="min-w-0">
-          <nav role="tablist" aria-label="Analysis views" className="mb-5 flex gap-1 overflow-x-auto border-b border-rule">
-            {TABS.map((t, i) => (
-              <button
-                key={t.id}
-                role="tab"
-                data-tour={`tab-${t.id}`}
-                aria-selected={tab === t.id}
-                onClick={() => setTab(t.id)}
-                title={`Press ${i + 1}`}
-                className={clsx(
-                  "-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-[13px]",
-                  tab === t.id ? "border-brass font-bold text-ink" : "border-transparent text-muted hover:text-ink",
-                )}
-              >
-                <kbd
-                  className={clsx(
-                    "rounded-[2px] px-1 font-sans text-[10.5px] leading-[1.5]",
-                    tab === t.id ? "bg-brass text-[#111]" : "bg-sunk text-faint",
-                  )}
-                >
-                  {i + 1}
-                </kbd>
-                {t.label}
-              </button>
+          <nav role="tablist" aria-label="Analysis views" className="mb-5 flex gap-x-4 gap-y-2 overflow-x-auto border-b border-rule sm:flex-wrap sm:overflow-visible">
+            {TAB_GROUPS.map((g) => (
+              <div key={g.label} role="group" aria-label={g.label} className="shrink-0">
+                <div className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-faint">{g.label}</div>
+                <div className="flex gap-0.5">
+                  {g.tabs.map((t) => {
+                    const i = TABS.findIndex((x) => x.id === t.id);
+                    const k = keyFor(i);
+                    return (
+                      <button
+                        key={t.id}
+                        role="tab"
+                        data-tour={`tab-${t.id}`}
+                        aria-selected={tab === t.id}
+                        onClick={() => setTab(t.id)}
+                        title={k ? `Press ${k}` : undefined}
+                        className={clsx(
+                          "-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-[13px]",
+                          tab === t.id ? "border-brass font-bold text-ink" : "border-transparent text-muted hover:text-ink",
+                        )}
+                      >
+                        {k && (
+                          <kbd
+                            className={clsx(
+                              "rounded-[2px] px-1 font-sans text-[10.5px] leading-[1.5]",
+                              tab === t.id ? "bg-brass text-[#111]" : "bg-sunk text-faint",
+                            )}
+                          >
+                            {k}
+                          </kbd>
+                        )}
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             ))}
           </nav>
           {tab === "model" && <ModelTab v={v} a={liveA} currency={c.currency} lastFy={lastFy} />}
@@ -405,6 +456,10 @@ function Ready() {
           {tab === "drivers" && <DriversTab v={v} a={liveA} currency={c.currency} lastFy={lastFy} />}
           {tab === "history" && <HistoryTab c={c} />}
           {tab === "ownership" && <OwnershipTab ticker={c.ticker} sharesOutstanding={liveA.sharesOutstanding} />}
+          {tab === "multiples" && <MultiplesTab c={c} x={x} price={price} />}
+          {tab === "quality" && <QualityTab c={c} a={liveA} x={x} />}
+          {tab === "returns" && <ReturnsTab c={c} v={v} x={x} />}
+          {tab === "story" && <StoryTab c={c} a={liveA} v={v} x={x} price={price} weighted={sv.weighted} />}
           {tab === "brief" && <BriefTab c={c} a={liveA} price={price} />}
         </div>
       </div>

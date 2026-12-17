@@ -502,7 +502,19 @@ export const LESSONS = {
 
 export type LessonId = keyof typeof LESSONS;
 
-export type TabId = "model" | "scenarios" | "sensitivity" | "implied" | "drivers" | "history" | "ownership" | "brief";
+export type TabId =
+  | "model"
+  | "scenarios"
+  | "sensitivity"
+  | "implied"
+  | "multiples"
+  | "ownership"
+  | "history"
+  | "quality"
+  | "returns"
+  | "drivers"
+  | "story"
+  | "brief";
 
 export interface TourStep {
   target?: string; // data-tour id; omitted for a centred card
