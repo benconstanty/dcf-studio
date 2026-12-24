@@ -52,7 +52,7 @@ export function Scorecard({ x, price, currency }: { x: Insights; price: number |
       id: "return",
       label: "Implied return",
       info: "impliedReturn",
-      value: ok(x.implied) ? pct(x.implied, 1) : price ? "off range" : "–",
+      value: ok(x.implied) ? pct(x.implied, 1) : price && x.verdict.value != null && x.verdict.source === "dcf" ? "off range" : "–",
       sub: `vs hurdle ${pct(x.hurdle, 1)}${Number.isFinite(edge) ? ` · ${edge >= 0 ? "+" : "−"}${Math.abs(edge * 100).toFixed(1)} pts` : ""}`,
       tone: Number.isFinite(edge) ? (edge >= 0.02 ? "up" : edge < 0 ? "down" : "warn") : undefined,
       tab: "implied",
@@ -73,7 +73,7 @@ export function Scorecard({ x, price, currency }: { x: Insights; price: number |
       value: x.rating ? x.rating.rating : "–",
       sub: x.rating
         ? `${Number.isFinite(x.rating.coverage) ? `${mult(x.rating.coverage)} coverage` : "No debt"}${ok(x.lev?.netDebtToEbitda) ? ` · ${mult(x.lev!.netDebtToEbitda)} ND/EBITDA` : ""}`
-        : "Equity approach or no interest data",
+        : "Equity approach, losses or no interest data",
       tone: x.rating ? (/^(AAA|AA|A)/.test(x.rating.rating) ? "up" : /^(BBB|BB)/.test(x.rating.rating) ? "warn" : "down") : undefined,
       tab: "quality",
     },

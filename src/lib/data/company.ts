@@ -60,7 +60,7 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
   if (!e && !m) throw new Error(`Could not find ${t}. Check the ticker, or start a blank model.`);
 
   if (e && m?.currency && e.currency !== m.currency) {
-    warnings.push(`Financials are reported in ${e.currency} but the stock trades in ${m.currency}. Convert before comparing value to price.`);
+    warnings.push(`Financials are reported in ${e.currency} but the stock trades in ${m.currency}. The app shows the value in ${e.currency} and leaves out the comparison with the price. Type the price in ${e.currency} per ordinary share to compare.`);
   }
 
   // Put the share count on a post-split basis: data feeds trail splits by days (Yahoo) or a
@@ -97,16 +97,11 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
   }
 
   const latest = ttm ?? lastYear;
-  if (!financial && latest?.revenue && latest.operatingIncome != null && latest.operatingIncome / latest.revenue < -0.5) {
-    warnings.push(
-      `The latest operating loss is ${Math.round(-latest.operatingIncome / latest.revenue * 100).toLocaleString("en-US")}% of revenue. The model starts from −50%, so it understates the cash burn: don't rely on the value.`,
-    );
-  }
   if ((latest?.minorityInterest ?? 0) < 0) warnings.push("Minority interest is negative in the filings, so it is counted as zero rather than added to value.");
 
   // Yahoo's market cap can cover one share class; price × all shares can't.
   const sameCurrency = !e || !m?.currency || e.currency === m.currency;
-  const marketCap = sameCurrency && m?.price && sh.shares ? m.price * sh.shares : (m?.marketCap ?? null);
+  const marketCap = sameCurrency && m?.price && sh.shares ? m.price * sh.shares : sameCurrency ? (m?.marketCap ?? null) : null;
 
   return {
     ticker: t,
@@ -117,6 +112,7 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
     industry: m?.industry,
     description: m?.description,
     price: m?.price ?? null,
+    priceCurrency: m?.currency,
     sharesOutstanding: sh.shares,
     marketCap,
     beta: m?.beta ?? null,

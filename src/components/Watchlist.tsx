@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Link2, RefreshCw, Star, X }
 import { mergeIntoWatchlist, moveInWatchlist, normalizeTickers, unfollow, useWatchlist } from "@/lib/watchlist";
 import { loadSavedModel } from "@/lib/store";
 import { runDcf } from "@/lib/dcf/engine";
+import { assess } from "@/lib/dcf/meaning";
 import { deriveAssumptions } from "@/lib/dcf/defaults";
 import type { CompanyData } from "@/lib/dcf/types";
 import { restoreAssumptions } from "@/lib/restore";
@@ -80,7 +81,7 @@ async function computeDcf(ticker: string, fresh = false): Promise<DcfCell> {
     return { value: null, source: "default", currency: "USD" };
   }
   const { assumptions: a } = restoreAssumptions(c, saved);
-  const v = c.historicals.length || saved ? runDcf(a).valuePerShare : null;
+  const v = c.historicals.length || saved ? assess(c, a, c.price).value : null;
   return { value: v != null && Number.isFinite(v) ? v : null, source: saved ? "yours" : "default", currency: c.currency };
 }
 
@@ -448,7 +449,7 @@ function WatchRow({ r, first, last, reorder }: { r: Row; first: boolean; last: b
   const ccy = q?.currency ?? "USD";
   const d = r.dcf;
   const dcfVal = typeof d === "object" ? d.value : null;
-  const upside = dcfVal != null && q?.price ? dcfVal / q.price - 1 : NaN;
+  const upside = dcfVal != null && q?.price && typeof d === "object" && d.currency === ccy ? dcfVal / q.price - 1 : NaN;
   const targetUp = q?.targetMeanPrice && q.price ? q.targetMeanPrice / q.price - 1 : NaN;
   const earnIn = daysFromToday(q?.earningsDate);
   const cell = "whitespace-nowrap px-3 py-2.5 text-right";
@@ -485,7 +486,7 @@ function WatchRow({ r, first, last, reorder }: { r: Row; first: boolean; last: b
         {d === "loading" || d === undefined ? (
           <span className="inline-block h-3 w-16 animate-pulse rounded-[2px] bg-sunk align-middle" aria-label="Loading" />
         ) : d === "error" || dcfVal == null ? (
-          <span className="text-faint" title="No financials to value this stock">–</span>
+          <span className="text-faint" title="No meaningful value: open the stock to see why">–</span>
         ) : (
           <Link href={`/t/${r.ticker}`} className="hover:underline">
             {d.source === "yours" && <span className="mr-1 text-brass" title="Your edited model">•</span>}

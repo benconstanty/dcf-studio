@@ -1,9 +1,11 @@
 "use client";
+import { useMemo } from "react";
 import { Field, Toggle } from "./Field";
 import { InfoTip } from "./InfoTip";
 import { terms, type LessonId } from "@/lib/learn";
 import { useModel } from "@/lib/store";
 import { computeWacc } from "@/lib/dcf/engine";
+import { growthOutlook, marginOutlook } from "@/lib/dcf/profile";
 import { big, pct } from "@/lib/format";
 import type { Assumptions } from "@/lib/dcf/types";
 
@@ -39,6 +41,11 @@ export function AssumptionsPanel() {
   const d = useModel((s) => s.defaults)!;
   const set = useModel((s) => s.set);
   const setApproach = useModel((s) => s.setApproach);
+  const c = useModel((s) => s.company)!;
+  const basis = useMemo(() => {
+    const margin = marginOutlook(c, a.approach);
+    return { growth: growthOutlook(c, margin.cyclical).basis, margin: margin.basis };
+  }, [c, a.approach]);
   const w = computeWacc(a);
   const T = terms(a.approach);
 
@@ -69,14 +76,14 @@ export function AssumptionsPanel() {
       </Group>
 
       <Group title="Growth">
-        <Field label="Revenue growth" unit="pct" min={-0.2} max={0.6} step={0.005} {...f("revenueGrowth")} info="revenueGrowth" tour="revenueGrowth" />
+        <Field label="Revenue growth" unit="pct" min={-0.2} max={0.6} step={0.005} {...f("revenueGrowth")} info="revenueGrowth" tour="revenueGrowth" hint={a.revenueGrowth === d.revenueGrowth ? basis.growth : undefined} />
         <Field label="Years at that growth" unit="years" min={0} max={a.forecastYears} step={1} {...f("highGrowthYears")} info="highGrowthYears" tour="highGrowthYears" hint="Then fades in a straight line to terminal growth." />
         <Field label="Forecast length" unit="years" min={5} max={15} step={1} {...f("forecastYears")} info="forecastYears" tour="forecastYears" />
       </Group>
 
       <Group title="Profitability">
-        <Field label={T.marginNow} unit="pct" min={-0.5} max={0.7} step={0.005} {...f("currentMargin")} info={T.marginNowLesson} tour="currentMargin" />
-        <Field label={T.marginTarget} unit="pct" min={-0.2} max={0.7} step={0.005} {...f("targetMargin")} info={T.marginTargetLesson} tour="targetMargin" />
+        <Field label={T.marginNow} unit="pct" min={Math.min(-0.5, d.currentMargin)} max={0.7} step={0.005} {...f("currentMargin")} info={T.marginNowLesson} tour="currentMargin" />
+        <Field label={T.marginTarget} unit="pct" min={Math.min(-0.2, d.targetMargin)} max={0.7} step={0.005} {...f("targetMargin")} info={T.marginTargetLesson} tour="targetMargin" hint={a.targetMargin === d.targetMargin ? basis.margin : undefined} />
         <Field label="Reached by year" unit="years" min={1} max={a.forecastYears} step={1} {...f("marginConvergenceYear")} info="marginConvergenceYear" tour="marginConvergenceYear" />
         <Field label="Effective tax rate" unit="pct" min={0} max={0.4} step={0.005} {...f("effectiveTaxRate")} info="effectiveTaxRate" tour="effectiveTaxRate" />
         <Field label="Marginal tax rate" unit="pct" min={0} max={0.4} step={0.005} {...f("marginalTaxRate")} info="marginalTaxRate" tour="marginalTaxRate" hint="The effective rate drifts to this by the final year." />
