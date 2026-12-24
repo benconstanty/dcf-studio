@@ -288,8 +288,9 @@ export function dilutionHistory(h: HistoricalYear[]) {
     change: i > 0 ? y.dilutedShares! / s[i - 1].dilutedShares! - 1 : null,
   }));
   // A change above 40% in a year is almost always an unadjusted split, not dilution.
-  const clean = rows.filter((r) => r.change == null || Math.abs(r.change) < 0.4);
-  const span = clean.slice(-4);
+  // Never measure across one: keep only the years since the last break.
+  const broken = rows.findLastIndex((r) => r.change != null && Math.abs(r.change) >= 0.4);
+  const span = rows.slice(Math.max(0, broken)).slice(-4);
   const cagr =
     span.length >= 2 ? Math.pow(span.at(-1)!.shares / span[0].shares, 1 / (span.at(-1)!.fiscalYear - span[0].fiscalYear || 1)) - 1 : null;
   return { rows, cagr3: cagr };
@@ -343,7 +344,7 @@ export const MULTIPLE_LABELS: Record<keyof MultipleSet, string> = {
 
 export function multiplesFor(y: HistoricalYear, marketCap: number | null, ev?: number | null): MultipleSet {
   const enterprise =
-    ev ?? (ok(marketCap) ? marketCap + n0(y.totalDebt) + n0(y.leaseLiabilities) + n0(y.minorityInterest) - n0(y.cash) : null);
+    ev ?? (ok(marketCap) ? marketCap + n0(y.totalDebt) + n0(y.leaseLiabilities) + Math.max(0, n0(y.minorityInterest)) + n0(y.preferredStock) - n0(y.cash) : null);
   const pos = (x: number | null) => (x != null && x > 0 ? x : null);
   const fcf = ok(y.operatingCashFlow) && ok(y.capex) ? y.operatingCashFlow - y.capex : null;
   return {

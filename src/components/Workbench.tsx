@@ -279,7 +279,7 @@ function Ready() {
               ["SHARES", big(liveA.sharesOutstanding)],
               ["BETA", c.beta != null ? c.beta.toFixed(2) : "–"],
               ["UST10Y", pct(c.riskFreeRate, 2)],
-              ["HIST", `${c.historicals.length}Y${c.ttm ? " + TTM" : ""}`],
+              ["HIST", `${c.historicals.length}Y${c.ttm ? (c.ttm.label.startsWith("TTM") ? " + TTM" : " + 10-Q") : ""}`],
             ].map(([k, val]) => (
               <div key={k} className="flex gap-1.5">
                 <dt className="text-brass">{k}</dt>
@@ -486,6 +486,7 @@ const DATA_LABELS: Record<DataKey, string> = {
   cash: "cash",
   debt: "debt",
   minorityInterest: "minority interest",
+  preferredStock: "preferred stock",
   bookEquity: "book equity",
   riskFreeRate: "risk-free rate",
   beta: "beta",

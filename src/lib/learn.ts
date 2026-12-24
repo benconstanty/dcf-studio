@@ -204,9 +204,9 @@ export const LESSONS = {
     think: "Check whether some of it is trapped abroad or needed to run the business.",
   },
   debt: {
-    title: "Debt incl. leases",
-    what: "Borrowings plus lease liabilities. They are subtracted to get to equity.",
-    think: "Leases behave like debt: a fixed claim that comes ahead of shareholders.",
+    title: "Debt incl. finance leases",
+    what: "Borrowings, convertible notes and finance leases. They are subtracted to get to equity.",
+    think: "US operating leases are left out: their rent is already an expense in operating income, so subtracting them too would count them twice.",
   },
   minorityInterest: {
     title: "Minority interest",
@@ -623,7 +623,7 @@ export const TOUR: TourStep[] = [
     lesson: "sharesOutstanding",
     title: "From the business to the shares",
     body:
-      "Add cash, subtract debt and leases, and divide by diluted shares. Check for anything else with a claim: pensions, options, stakes in other companies.",
+      "Add cash, subtract debt and preferred stock, and divide by diluted shares. Check for anything else with a claim: pensions, options, stakes in other companies.",
   },
   {
     target: "projection",

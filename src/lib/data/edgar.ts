@@ -1,6 +1,23 @@
 import "server-only";
 import type { DilutiveSecurities, HistoricalYear, TtmData } from "@/lib/dcf/types";
-import { allPoints, annualSeries, instantAt, latestQuarterEnd, pick, ttmFlow, unitPoints, type Facts } from "./xbrl";
+import {
+  allPoints,
+  annualFacts,
+  annualSeries,
+  BANK_REVENUE,
+  cashAndInvestmentsAt,
+  financingLeasesAt,
+  instantAt,
+  latestQuarterEnd,
+  operatingLeasesAt,
+  pick,
+  totalDebtAt,
+  ttmFlow,
+  unitPoints,
+  withBankRevenue,
+  type Facts,
+  type Reader,
+} from "./xbrl";
 
 /**
  * SEC EDGAR XBRL "company facts" API. Free, no key. SEC asks every client to send a
@@ -47,9 +64,12 @@ export async function searchTickers(q: string, limit = 8) {
 }
 
 const TAGS = {
+  // Totals first: contract revenue leaves out leasing, interest, insurance and trading income.
   revenue: [
-    "RevenueFromContractWithCustomerExcludingAssessedTax",
     "Revenues",
+    "RevenuesNetOfInterestExpense",
+    BANK_REVENUE,
+    "RevenueFromContractWithCustomerExcludingAssessedTax",
     "SalesRevenueNet",
     "RevenueFromContractWithCustomerIncludingAssessedTax",
     "SalesRevenueGoodsNet",
@@ -77,12 +97,7 @@ const TAGS = {
     "ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
   ],
   sbc: ["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"],
-  cash: [
-    "CashAndCashEquivalentsAtCarryingValue",
-    "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
-    "ifrs-full:CashAndCashEquivalents",
-  ],
-  shortTermInvestments: ["ShortTermInvestments", "MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent"],
+  // For the leverage ratios. Total debt, leases and cash combine several tags: see xbrl.ts.
   // Some issuers (Coca-Cola, for one) tag debt only with the "...AndCapitalLeaseObligations" concepts.
   longTermDebt: [
     "LongTermDebtNoncurrent",
@@ -90,10 +105,12 @@ const TAGS = {
     "LongTermDebtAndCapitalLeaseObligations",
     "ifrs-full:NoncurrentPortionOfNoncurrentBorrowings",
   ],
-  currentDebt: ["LongTermDebtCurrent", "DebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent", "ifrs-full:CurrentPortionOfNoncurrentBorrowings"],
-  shortTermBorrowings: ["ShortTermBorrowings", "CommercialPaper", "ifrs-full:ShorttermBorrowings"],
-  leases: ["OperatingLeaseLiability", "ifrs-full:LeaseLiabilities"],
-  leasesNoncurrent: ["OperatingLeaseLiabilityNoncurrent"],
+  preferredStock: [
+    "PreferredStockValue",
+    "PreferredStockValueOutstanding",
+    "PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount",
+    "PreferredStockIncludingAdditionalPaidInCapital",
+  ],
   equity: [
     "StockholdersEquity",
     "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
@@ -130,7 +147,7 @@ const TAGS = {
 
 /** Balance-sheet (point in time) concepts; everything else is a flow over the year. */
 const INSTANT = new Set<string>([
-  "cash", "shortTermInvestments", "longTermDebt", "currentDebt", "shortTermBorrowings", "leases", "leasesNoncurrent",
+  "longTermDebt", "preferredStock",
   "equity", "minority", "receivables", "currentAssets", "currentLiabilities", "totalAssets", "totalLiabilities",
   "retainedEarnings", "ppe", "nol", "rsus", "options", "optionStrike",
 ]);
@@ -159,28 +176,43 @@ export async function fetchEdgar(ticker: string, years = 10): Promise<EdgarResul
   const res = await fetch(`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`, { headers, cache: "no-store" });
   if (!res.ok) throw new Error(`SEC company facts returned ${res.status}`);
   const json = (await res.json()) as { entityName: string; facts: Facts };
-  const facts = json.facts;
 
   // Reporting currency: whichever unit the revenue concept uses.
-  const revConcept = TAGS.revenue
-    .map((t) => (t.includes(":") ? facts[t.split(":")[0]]?.[t.split(":")[1]] : facts["us-gaap"]?.[t]))
+  const raw = json.facts;
+  const revConcept = [...TAGS.revenue, "InterestIncomeExpenseNet"]
+    .map((t) => (t.includes(":") ? raw[t.split(":")[0]]?.[t.split(":")[1]] : raw["us-gaap"]?.[t]))
     .find(Boolean);
   const currency = revConcept ? (Object.keys(revConcept.units).find((u) => /^[A-Z]{3}$/.test(u)) ?? "USD") : "USD";
+  const facts = withBankRevenue(raw, currency);
 
   const unitOf = (k: string) => UNIT[k]?.replace("USD", currency) ?? currency;
   const s = Object.fromEntries(
     Object.entries(TAGS).map(([k, tags]) => [k, pick(facts, tags, INSTANT.has(k) ? "instant" : "duration", unitOf(k))]),
   ) as Record<keyof typeof TAGS, Map<string, number>>;
-  const dilutedSeries = annualSeries(
+  const dilutedFacts = annualFacts(
     unitPoints(facts, "us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding", "shares") ??
       unitPoints(facts, "ifrs-full", "AdjustedWeightedAverageShares", "shares") ??
       [],
     "duration",
   );
+  const dilutedSeries = new Map([...dilutedFacts].map(([k, p]) => [k, p.val]));
+  /** Reads any tag in the annual reports, by balance-sheet date. */
+  const annual = new Map<string, Map<string, number>>();
+  const annualAt =
+    (end: string): Reader =>
+    (tag) => {
+      if (!annual.has(tag)) annual.set(tag, pick(facts, [tag], "instant", currency));
+      return annual.get(tag)!.get(end) ?? null;
+    };
 
   const ends = [...s.revenue.keys()].sort().slice(-years);
   const g = (m: Map<string, number>, e: string) => (m.has(e) ? m.get(e)! : null);
-  const sum = (...xs: (number | null)[]) => (xs.every((x) => x == null) ? null : xs.reduce<number>((a, x) => a + (x ?? 0), 0));
+  const balance = (read: Reader) => ({
+    cash: cashAndInvestmentsAt(read),
+    totalDebt: totalDebtAt(read),
+    leaseLiabilities: financingLeasesAt(read),
+    operatingLeases: operatingLeasesAt(read),
+  });
 
   const extras = (end: string, val: (k: keyof typeof TAGS) => number | null = (k) => g(s[k], end)) => {
     const gp = val("grossProfit");
@@ -206,6 +238,8 @@ export async function fetchEdgar(ticker: string, years = 10): Promise<EdgarResul
       stockIssued: val("stockIssued"),
       acquisitions: val("acquisitions"),
       dilutedShares: dilutedSeries.get(end) ?? null,
+      dilutedSharesFiled: dilutedFacts.get(end)?.filed ?? null,
+      preferredStock: val("preferredStock"),
     };
   };
 
@@ -220,9 +254,7 @@ export async function fetchEdgar(ticker: string, years = 10): Promise<EdgarResul
     depreciation: g(s.depreciation, end),
     capex: g(s.capex, end),
     sbc: g(s.sbc, end),
-    cash: sum(g(s.cash, end), g(s.shortTermInvestments, end)),
-    totalDebt: sum(g(s.longTermDebt, end), g(s.currentDebt, end), g(s.shortTermBorrowings, end)),
-    leaseLiabilities: g(s.leases, end) ?? g(s.leasesNoncurrent, end),
+    ...balance(annualAt(end)),
     equity: g(s.equity, end),
     minorityInterest: g(s.minority, end),
     ...extras(end),
@@ -247,31 +279,42 @@ export async function fetchEdgar(ticker: string, years = 10): Promise<EdgarResul
     const pts = (k: keyof typeof TAGS) => allPoints(facts, TAGS[k], unitOf(k));
     const asOf = latestQuarterEnd([...pts("revenue"), ...pts("netIncome")], lastFy.periodEnd);
     if (asOf) {
-      const flow = (k: keyof typeof TAGS, fy: number | null) => {
+      // Roll a line forward only with the tag its annual figure came from, so two definitions never mix.
+      const rolled = (k: keyof typeof TAGS, fy: number | null) => {
         for (const p of pts(k)) {
+          if (annualSeries(p, "duration").get(lastFy.periodEnd) !== fy) continue;
           const v = ttmFlow(p, lastFy.periodEnd, fy, asOf);
           if (v != null) return v;
         }
-        return fy; // no quarterly data for this line: keep the annual figure
+        return null;
       };
-      const inst = (k: keyof typeof TAGS, fy: number | null | undefined) => instantAt(pts(k), asOf) ?? fy ?? null;
-      const fyv = (k: keyof typeof TAGS) => g(s[k], lastFy.periodEnd);
-      const revenue = flow("revenue", lastFy.revenue);
-      if (revenue != null && revenue !== lastFy.revenue) {
-        const fyExtras = extras(lastFy.periodEnd);
-        const q = extras(asOf, (k) =>
-          INSTANT.has(k) ? inst(k, g(s[k], lastFy.periodEnd)) : flow(k, g(s[k], lastFy.periodEnd)),
-        );
-        const sum = (...xs: (number | null)[]) => (xs.every((x) => x == null) ? null : xs.reduce<number>((a, x) => a + (x ?? 0), 0));
+      // Revenue and profit must both roll forward, or margins would mix two periods. When they
+      // can't, the income statement stays annual and only the balance sheet moves to the quarter.
+      const revenue = rolled("revenue", lastFy.revenue);
+      const profitKey = lastFy.operatingIncome != null ? "operatingIncome" : "pretaxIncome";
+      const useTtm = revenue != null && revenue > 0 && (lastFy[profitKey] == null || rolled(profitKey, lastFy[profitKey]) != null);
+      const flow = (k: keyof typeof TAGS, fy: number | null) => (useTtm ? rolled(k, fy) : null) ?? fy;
+      const inst = (k: keyof typeof TAGS, fy: number | null) => instantAt(pts(k), asOf) ?? fy;
+      const q = extras(asOf, (k) => (INSTANT.has(k) ? inst : flow)(k, g(s[k], lastFy.periodEnd)));
+      // A tag missing from the 10-Q keeps its annual value, so a partial tag set doesn't make debt
+      // or cash look tiny. `LongTermDebt` is a year-end note figure: never carry it past a newer one.
+      const atQuarter: Reader = (tag) => instantAt(allPoints(facts, [tag], currency), asOf);
+      const atYearEnd = annualAt(lastFy.periodEnd);
+      const newDebt = atQuarter("LongTermDebtNoncurrent") ?? atQuarter("LongTermDebtAndCapitalLeaseObligations");
+      const bal = balance((tag) => atQuarter(tag) ?? (tag === "LongTermDebt" && newDebt != null ? null : atYearEnd(tag)));
+      const hasBalance = atQuarter("Assets") != null || atQuarter("CashAndCashEquivalentsAtCarryingValue") != null;
+      if (useTtm || hasBalance) {
         ttm = {
           ...lastFy,
-          ...fyExtras,
           ...q,
-          dilutedShares: fyExtras.dilutedShares,
-          label: `TTM to ${asOf}`,
+          ...bal,
+          dilutedShares: lastFy.dilutedShares,
+          dilutedSharesFiled: lastFy.dilutedSharesFiled,
+          label: useTtm ? `TTM to ${asOf}` : `FY${lastFy.fiscalYear} results, ${asOf} balance sheet`,
           asOf,
+          flowsEnd: useTtm ? asOf : lastFy.periodEnd,
           periodEnd: asOf,
-          revenue,
+          revenue: flow("revenue", lastFy.revenue),
           operatingIncome: flow("operatingIncome", lastFy.operatingIncome),
           pretaxIncome: flow("pretaxIncome", lastFy.pretaxIncome),
           incomeTax: flow("incomeTax", lastFy.incomeTax),
@@ -279,13 +322,6 @@ export async function fetchEdgar(ticker: string, years = 10): Promise<EdgarResul
           depreciation: flow("depreciation", lastFy.depreciation),
           capex: flow("capex", lastFy.capex),
           sbc: flow("sbc", lastFy.sbc),
-          // A component missing from the 10-Q keeps its annual value, so a partial tag set
-          // doesn't make debt or cash look tiny.
-          cash: sum(inst("cash", fyv("cash")), inst("shortTermInvestments", fyv("shortTermInvestments"))) ?? lastFy.cash,
-          totalDebt:
-            sum(inst("longTermDebt", fyv("longTermDebt")), inst("currentDebt", fyv("currentDebt")), inst("shortTermBorrowings", fyv("shortTermBorrowings"))) ??
-            lastFy.totalDebt,
-          leaseLiabilities: inst("leases", null) ?? inst("leasesNoncurrent", null) ?? lastFy.leaseLiabilities,
           equity: inst("equity", lastFy.equity),
           minorityInterest: inst("minority", lastFy.minorityInterest),
         };

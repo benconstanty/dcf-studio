@@ -57,10 +57,11 @@ Open `/t/DEMO` for a fictional sample company that works offline.
 - FCFF = NOPAT − reinvestment, where reinvestment = Δrevenue ÷ sales-to-capital.
 - Tax-loss carryforwards shelter profits; forecast losses add to the balance. The default is the gross NOL from the latest 10-K.
 - The model starts from trailing-twelve-month figures (latest 10-K plus 10-Q year-to-date, minus the prior year-to-date) when available.
+- When revenue or profit can't be rolled forward, results stay annual and only the balance sheet moves to the latest quarter.
 - Unvested RSUs and in-the-money options (treasury stock method) are added to the share count. Stock pay is expensed in EBIT, so future dilution is not projected on top.
 - Perpetuity terminal FCFF = NOPAT₍N+1₎ × (1 − g ÷ ROIC_terminal), discounted at (WACC − g).
 - With mid-year discounting, explicit flows are discounted at t − 0.5 and the perpetuity value at N − 0.5; an exit-multiple value is discounted at N.
-- Equity value = EV + cash − debt (incl. leases) − minority interest + other adjustments.
+- Equity value = EV + cash − debt (incl. finance leases) − minority interest − preferred stock + other adjustments.
 - ROIC in the projection uses invested capital implied by the sales-to-capital ratio, so it stays consistent with the reinvestment assumption.
 
 ## Code map

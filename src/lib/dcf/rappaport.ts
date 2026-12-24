@@ -114,8 +114,8 @@ export function rappaport(a: Assumptions, v: Valuation = runDcf(a)): RappaportRe
   const corporateValue = preStrategyValue + cumulative;
   const equityValue =
     a.approach === "equity"
-      ? corporateValue - a.minorityInterest + a.otherAdjustments
-      : corporateValue + a.cash - a.debt - a.minorityInterest + a.otherAdjustments;
+      ? corporateValue - a.minorityInterest - (a.preferredStock ?? 0) + a.otherAdjustments
+      : corporateValue + a.cash - a.debt - a.minorityInterest - (a.preferredStock ?? 0) + a.otherAdjustments;
   const firstNonPositive = years.findIndex((y) => !(y.sva > 0));
 
   return {

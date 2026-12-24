@@ -301,6 +301,7 @@ export function DriversTab({ v, a, currency, lastFy }: { v: Valuation; a: Assump
                     { label: "Less debt", value: -a.debt },
                   ]),
               { label: "Less minority interest", value: -a.minorityInterest },
+              ...(a.preferredStock ? [{ label: "Less preferred stock", value: -a.preferredStock }] : []),
               { label: "Other adjustments", value: a.otherAdjustments },
               { label: "Shareholder value", value: r.equityValue, total: true },
             ]

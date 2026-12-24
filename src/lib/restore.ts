@@ -11,6 +11,7 @@ export const DATA_KEYS = [
   "cash",
   "debt",
   "minorityInterest",
+  "preferredStock",
   "bookEquity",
   "sharesOutstanding",
   "riskFreeRate",

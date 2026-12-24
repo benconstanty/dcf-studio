@@ -167,7 +167,9 @@ export function deriveAssumptions(c: CompanyData, approach: Approach = isFinanci
     exitMultiple: equityApproach ? 12 : 15,
     cash: num(last?.cash),
     debt,
-    minorityInterest: num(last?.minorityInterest),
+    // Negative book minority interest means partners share past losses; it is not an asset of yours.
+    minorityInterest: Math.max(0, num(last?.minorityInterest)),
+    preferredStock: Math.max(0, num(last?.preferredStock)),
     otherAdjustments: 0,
     bookEquity: last?.equity != null && last.equity > 0 ? last.equity : undefined,
     sharesOutstanding: num(c.sharesOutstanding, 1),

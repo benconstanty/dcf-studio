@@ -3,7 +3,7 @@ import type { CompanyData } from "@/lib/dcf/types";
 import { isFinancial } from "@/lib/dcf/defaults";
 import { fetchEdgar } from "./edgar";
 import { fetchMarket, fetchMonthlyCloses, fetchPeers, fetchRiskFree, fetchSplits, fetchStreet, fetchYahooFundamentals } from "./market";
-import { attachYearEndPrices, sanitizeTtm, splitFactorSince } from "./enrich";
+import { attachYearEndPrices, splitFactorSince } from "./enrich";
 import { reconcileShares, splitLabel } from "./shares";
 
 export async function getCompany(ticker: string): Promise<CompanyData> {
@@ -85,8 +85,8 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
   const lastSplit = splits.at(-1);
 
   // Year-end prices and diluted share counts on today's split basis, for historical multiples.
-  historicals = attachYearEndPrices(historicals, ok(closes) ?? [], splitFactorSince(splits, historicals.at(-1)?.periodEnd));
-  const ttm = sanitizeTtm(e?.ttm ?? null, historicals.at(-1) ?? null);
+  historicals = attachYearEndPrices(historicals, ok(closes) ?? [], splits);
+  const ttm = e?.ttm ?? null;
   if (ttm) sources.push(`SEC 10-Q (${ttm.label})`);
 
   const lastYear = historicals.at(-1);
@@ -95,6 +95,18 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
   if (!financial && lastYear && lastYear.operatingIncome == null && lastYear.pretaxIncome != null) {
     warnings.push("The filings don't report operating income, so margins start from pre-tax income. Check them against the income statement.");
   }
+
+  const latest = ttm ?? lastYear;
+  if (!financial && latest?.revenue && latest.operatingIncome != null && latest.operatingIncome / latest.revenue < -0.5) {
+    warnings.push(
+      `The latest operating loss is ${Math.round(-latest.operatingIncome / latest.revenue * 100).toLocaleString("en-US")}% of revenue. The model starts from −50%, so it understates the cash burn: don't rely on the value.`,
+    );
+  }
+  if ((latest?.minorityInterest ?? 0) < 0) warnings.push("Minority interest is negative in the filings, so it is counted as zero rather than added to value.");
+
+  // Yahoo's market cap can cover one share class; price × all shares can't.
+  const sameCurrency = !e || !m?.currency || e.currency === m.currency;
+  const marketCap = sameCurrency && m?.price && sh.shares ? m.price * sh.shares : (m?.marketCap ?? null);
 
   return {
     ticker: t,
@@ -106,7 +118,7 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
     description: m?.description,
     price: m?.price ?? null,
     sharesOutstanding: sh.shares,
-    marketCap: m?.marketCap ?? null,
+    marketCap,
     beta: m?.beta ?? null,
     historicals,
     riskFreeRate: r,
@@ -115,7 +127,7 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
     ttm,
     street: ok(street),
     dilutive: e?.dilutive
-      ? { ...e.dilutive, reportedDilution: e.dilutive.reportedDilution != null ? e.dilutive.reportedDilution * splitFactorSince(splits, historicals.at(-1)?.periodEnd) : null }
+      ? { ...e.dilutive, reportedDilution: e.dilutive.reportedDilution != null ? e.dilutive.reportedDilution * splitFactorSince(splits, historicals.at(-1)?.dilutedSharesFiled ?? historicals.at(-1)?.periodEnd) : null }
       : null,
     nolCarryforward: e?.nolCarryforward ?? null,
     peers: ok(peers) ?? [],

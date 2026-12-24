@@ -44,7 +44,7 @@ export function insights(c: CompanyData, a: Assumptions, price: number | null, v
   const eq = a.approach === "equity";
   const shareCount = v.shareCount;
   const marketCap = price ? price * shareCount : c.marketCap;
-  const ev = marketCap != null ? marketCap + a.debt - a.cash + a.minorityInterest : null;
+  const ev = marketCap != null ? marketCap + a.debt - a.cash + a.minorityInterest + (a.preferredStock ?? 0) : null;
 
   // Return and margin of safety
   const hurdle = eq ? v.wacc.wacc : v.wacc.costOfEquity;
@@ -73,7 +73,7 @@ export function insights(c: CompanyData, a: Assumptions, price: number | null, v
   ) as Record<keyof MultipleSet, number | null>;
 
   // Street vs model
-  const baseEnd = latest?.periodEnd;
+  const baseEnd = c.ttm?.flowsEnd ?? latest?.periodEnd;
   const street = (c.street?.years ?? []).map((y) => {
     const t = y.endDate && baseEnd ? (Date.parse(y.endDate) - Date.parse(baseEnd)) / (365.25 * 86400_000) : NaN;
     const rev = Number.isFinite(t) ? modelRevenueAt(a, v, t) : NaN;
