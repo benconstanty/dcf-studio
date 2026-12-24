@@ -141,8 +141,10 @@ export function runDcf(a: Assumptions, firstFiscalYear = new Date().getFullYear(
   const terminalShare = totalPv > 0 ? terminalPv / totalPv : NaN;
   const rateName = equityApproach ? "cost of equity" : "WACC";
   if (terminalShare > 0.8) warnings.push("Over 80% of value sits in the terminal value. The answer leans heavily on the long run.");
-  if (a.terminalRoic < r && g > 0)
+  if (a.terminalRoic < r - 0.005 && g > 0)
     warnings.push(`Terminal ${equityApproach ? "ROE" : "ROIC"} is below the ${rateName}, so growth destroys value in perpetuity.`);
+  if (!equityApproach && a.waccOverride == null && a.debt <= 0 && a.debtToCapital > 0.02)
+    warnings.push(`The cost of capital assumes ${Math.round(a.debtToCapital * 100)}% debt, but the company has none. Set the debt share of capital to 0% unless you expect it to borrow.`);
   if (g > a.riskFreeRate) warnings.push("Terminal growth exceeds the risk-free rate, a common proxy for long-run nominal GDP.");
   if (totalPv < 0) {
     const negYears = years.filter((y) => y.fcff < 0).length;

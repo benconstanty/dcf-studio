@@ -1,4 +1,5 @@
 import { runDcf } from "@/lib/dcf/engine";
+import { assess } from "@/lib/dcf/meaning";
 import {
   altmanZ,
   baseRate,
@@ -48,9 +49,11 @@ export function insights(c: CompanyData, a: Assumptions, price: number | null, v
 
   // Return and margin of safety
   const hurdle = eq ? v.wacc.wacc : v.wacc.costOfEquity;
-  const implied = impliedReturn(a, price);
+  const verdict = assess(c, a, price, v);
+  const value = verdict.value ?? NaN;
+  const implied = verdict.value != null && verdict.source === "dcf" ? impliedReturn(a, price) : NaN;
   const mos = a.marginOfSafety ?? 0.25;
-  const buyBelow = v.valuePerShare * (1 - mos);
+  const buyBelow = value * (1 - mos);
 
   // Quality and credit
   const f = piotroski(h);
@@ -102,7 +105,8 @@ export function insights(c: CompanyData, a: Assumptions, price: number | null, v
   const rates = baseRate(a.baseRevenue, cagr5);
 
   return {
-    value: v.valuePerShare,
+    value,
+    verdict,
     latest,
     marketCap,
     ev,

@@ -149,8 +149,19 @@ describe("stock timing", () => {
     expect(r.periods.map((p) => p.period)).toEqual(["0q", "0y", "+1y"]);
     expect(r.periods[1].chg90).toBeCloseTo(0.1, 10);
     expect(r.periods[1].up30).toBe(12);
-    expect(r.verdict).toBe("Rising"); // fiscal years only: (10% + 0%) / 2
+    expect(r.verdict).toBe("Rising");
     expect(revisionsFrom([])).toBeNull();
+  });
+  it("calls conflicting revisions mixed, not rising", () => {
+    const row = (period: string, now: number, then: number, up = 0, down = 0) => ({
+      period,
+      epsTrend: { current: now, "90daysAgo": then },
+      epsRevisions: { upLast30days: up, downLast30days: down },
+    });
+    // One year up 13% used to outvote the other, down 10%.
+    expect(revisionsFrom([row("0y", 1.13, 1), row("+1y", 0.9, 1)])!.verdict).toBe("Mixed");
+    expect(revisionsFrom([row("0y", 1.05, 1, 1, 6)])!.verdict).toBe("Mixed");
+    expect(revisionsFrom([row("0y", 0.95, 1), row("+1y", 0.9, 1)])!.verdict).toBe("Falling");
   });
   it("finds the next FOMC decision", () => {
     expect(nextFomc("2026-12-17")).toBe("2027-01-27");
@@ -243,5 +254,19 @@ describe("stale data", () => {
     expect(n.reading).toMatch(/Stale/);
     const fresh = buildSnapshot({ NFCI: old }, {}, [], new Date("2025-07-25T00:00:00Z"));
     expect(fresh.indicators.find((i) => i.id === "nfci")!.vote).toBe(-1);
+  });
+});
+
+import { defaultForwardPe } from "./trade";
+
+describe("forward P/E default", () => {
+  const h = DEMO_COMPANY.historicals;
+  it("uses the stock's own median, so the 18-month view can disagree with today's price", () => {
+    const d = defaultForwardPe(h, 2.71, DEMO_COMPANY.price);
+    expect(d.basis).toBe("history");
+    expect(d.pe).not.toBeCloseTo(DEMO_COMPANY.price! / 2.71, 1);
+  });
+  it("falls back to today's multiple without a profitable history", () => {
+    expect(defaultForwardPe(h.slice(-2), 2, 50)).toEqual({ pe: 25, basis: "today" });
   });
 });
