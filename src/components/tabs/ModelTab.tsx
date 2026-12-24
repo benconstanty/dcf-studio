@@ -29,6 +29,7 @@ export function ModelTab({ v, a, currency, lastFy }: { v: Valuation; a: Assumpti
           { label: "PV of forecast cash flows to equity", value: v.sumPvFcff },
           { label: "PV of terminal value", value: v.terminal.pv },
           { label: "Less minority interest", value: -a.minorityInterest },
+          ...(a.preferredStock ? [{ label: "Less preferred stock", value: -a.preferredStock }] : []),
           { label: "Other adjustments", value: a.otherAdjustments },
           { label: "Equity value", value: v.equityValue, total: true },
         ]
@@ -39,6 +40,7 @@ export function ModelTab({ v, a, currency, lastFy }: { v: Valuation; a: Assumpti
           { label: "Plus cash", value: a.cash },
           { label: "Less debt", value: -a.debt },
           { label: "Less minority interest", value: -a.minorityInterest },
+          ...(a.preferredStock ? [{ label: "Less preferred stock", value: -a.preferredStock }] : []),
           { label: "Other adjustments", value: a.otherAdjustments },
           { label: "Equity value", value: v.equityValue, total: true },
         ]

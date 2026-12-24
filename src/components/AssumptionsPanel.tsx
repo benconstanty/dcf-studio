@@ -189,10 +189,21 @@ export function AssumptionsPanel() {
         ) : (
           <>
             <Field label="Cash & investments" unit="money" min={0} max={Math.max(d.cash * 3, 1e9)} step={1e6} {...f("cash")} info="cash" tour="cash" />
-            <Field label="Debt incl. leases" unit="money" min={0} max={Math.max(d.debt * 3, 1e9)} step={1e6} {...f("debt")} info="debt" tour="debt" />
+            <Field label="Debt incl. finance leases" unit="money" min={0} max={Math.max(d.debt * 3, 1e9)} step={1e6} {...f("debt")} info="debt" tour="debt" />
           </>
         )}
         <Field label="Minority interest" unit="money" min={0} max={Math.max(d.minorityInterest * 3, 1e9)} step={1e6} {...f("minorityInterest")} info="minorityInterest" tour="minorityInterest" />
+        <Field
+          label="Preferred stock"
+          unit="money"
+          min={0}
+          max={Math.max((d.preferredStock ?? 0) * 3, 1e9)}
+          step={1e6}
+          value={a.preferredStock ?? 0}
+          defaultValue={d.preferredStock ?? 0}
+          onChange={(v) => set({ preferredStock: v })}
+          hint="Paid before common shareholders, so it is subtracted."
+        />
         <Field
           label="Other adjustments"
           unit="money"

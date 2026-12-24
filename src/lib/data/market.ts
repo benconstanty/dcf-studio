@@ -2,7 +2,7 @@ import "server-only";
 import YahooFinance from "yahoo-finance2";
 import type { QuoteSummaryResult } from "yahoo-finance2/modules/quoteSummary-iface";
 import type { HistoricalYear, StreetData } from "@/lib/dcf/types";
-import type { Split } from "./shares";
+import { allClassShares, type Split } from "./shares";
 
 const yf = new YahooFinance({ suppressNotices: ["yahooSurvey"] });
 /** quoteSummary without schema validation (Yahoo often adds or nulls fields), typed as the validated result. */
@@ -31,7 +31,10 @@ export async function fetchMarket(ticker: string): Promise<MarketData> {
     exchange: q.price?.exchangeName ?? undefined,
     currency: q.price?.currency ?? undefined,
     price: q.price?.regularMarketPrice ?? null,
-    sharesOutstanding: q.defaultKeyStatistics?.sharesOutstanding ?? null,
+    sharesOutstanding: allClassShares(
+      q.defaultKeyStatistics?.sharesOutstanding ?? null,
+      q.defaultKeyStatistics?.impliedSharesOutstanding ?? null,
+    ),
     marketCap: q.price?.marketCap ?? q.summaryDetail?.marketCap ?? null,
     beta: q.summaryDetail?.beta ?? q.defaultKeyStatistics?.beta ?? null,
     sector: q.assetProfile?.sector ?? undefined,
@@ -149,8 +152,8 @@ export async function fetchPeerQuotes(tickers: string[]): Promise<PeerQuote[]> {
   return rows.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
 }
 
-/** Stock splits over the last few years, oldest first. Empty when Yahoo has none or is unreachable. */
-export async function fetchSplits(ticker: string, years = 3): Promise<Split[]> {
+/** Stock splits over the years the history covers, oldest first. Empty when Yahoo has none or is unreachable. */
+export async function fetchSplits(ticker: string, years = 12): Promise<Split[]> {
   const symbol = ticker.toUpperCase().replace(".", "-");
   try {
     const r = await yf.chart(symbol, {

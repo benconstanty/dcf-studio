@@ -55,7 +55,7 @@ export function buildBrief(
     `- Intrinsic value (base): **${money(v.valuePerShare, ccy)}** per share (${Number.isFinite(upside) ? (upside >= 0 ? "+" : "") + pct(upside) : "n/a"} vs price)`,
     `- Probability-weighted value: ${money(sv.weighted, ccy)}`,
     `- Implied return at today's price: ${pct(x.implied)} vs a ${pct(x.hurdle)} hurdle${Number.isFinite(x.implied) ? ` (${pts(x.implied - x.hurdle)})` : ""}; buy below ${money(x.buyBelow, ccy)} for a ${pct(x.mos, 0)} margin of safety`,
-    c.ttm ? `- Base period: ${c.ttm.label} (trailing twelve months from the 10-Qs)` : "",
+    c.ttm ? `- Base period: ${c.ttm.label}` : "",
     c.description ? `- Business: ${c.description.slice(0, 600)}` : "",
     "",
     `## Recent history`,

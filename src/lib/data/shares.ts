@@ -17,6 +17,15 @@ export function splitFactorSince(splits: Split[], asOf: string): number {
   return splits.filter((s) => s.date > asOf && s.ratio > 0 && Number.isFinite(s.ratio)).reduce((f, s) => f * s.ratio, 1);
 }
 
+/**
+ * Yahoo's `sharesOutstanding` covers only the listed class (5.9B of Alphabet's 12.2B shares). Its
+ * implied count covers every class, plus partnership units that convert into stock.
+ */
+export function allClassShares(listed: number | null, implied: number | null): number | null {
+  if (!implied || !(implied > 0)) return listed;
+  return !listed || implied > listed ? implied : listed;
+}
+
 const off = (a: number, b: number) => Math.abs(Math.log(a / b));
 /** Within 25%: share counts move with buybacks and issuance, never by a split ratio. */
 const CLOSE = Math.log(1.25);

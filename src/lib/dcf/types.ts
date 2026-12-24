@@ -10,9 +10,11 @@ export interface HistoricalYear {
   depreciation: number | null;
   capex: number | null; // positive number = cash spent
   sbc: number | null;
-  cash: number | null; // cash + short-term investments
+  cash: number | null; // cash + short- and long-term investments
   totalDebt: number | null; // incl. current portion, excl. leases
-  leaseLiabilities: number | null;
+  leaseLiabilities: number | null; // financing leases: all of them under IFRS, finance leases only under US GAAP
+  /** US operating leases. Shown for reference: their rent is already in operating income, so they are not debt. */
+  operatingLeases?: number | null;
   equity: number | null; // book equity
   minorityInterest: number | null;
   // Added for the quality, credit and capital-allocation views. Optional: older cached data
@@ -35,6 +37,9 @@ export interface HistoricalYear {
   stockIssued?: number | null; // positive = cash raised
   acquisitions?: number | null; // positive = cash spent
   dilutedShares?: number | null; // weighted average diluted shares, on today's split basis
+  /** When that share count was last filed: splits after this date aren't in it. */
+  dilutedSharesFiled?: string | null;
+  preferredStock?: number | null;
   /** Share price at period end (split-adjusted), for historical multiples. */
   priceAtEnd?: number | null;
 }
@@ -45,6 +50,8 @@ export interface TtmData extends HistoricalYear {
   label: string;
   /** Quarter-end of the latest 10-Q that went into it. */
   asOf: string;
+  /** Where the income statement ends: the fiscal year end when the quarters can't be rolled forward. */
+  flowsEnd?: string;
 }
 
 /** Wall Street consensus from Yahoo Finance. */
@@ -140,8 +147,10 @@ export interface Assumptions {
   exitMultiple: number; // EV / EBIT on final-year EBIT (P/E on net income in the equity approach)
   // Bridge from enterprise value to equity value
   cash: number;
-  debt: number; // incl. leases if you choose to treat them as debt
+  debt: number; // borrowings and finance leases; US operating leases stay out, as rent is in operating income
   minorityInterest: number;
+  /** Preferred stock, which is paid before common shareholders. */
+  preferredStock?: number;
   otherAdjustments: number; // + non-operating assets, - other claims
   bookEquity?: number; // latest book equity; the equity approach starts from it
   sharesOutstanding: number;

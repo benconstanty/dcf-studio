@@ -126,8 +126,8 @@ export function runDcf(a: Assumptions, firstFiscalYear = new Date().getFullYear(
   // funding), already reflected in the equity cash flows, so there is no cash/debt bridge.
   const enterpriseValue = equityApproach ? NaN : totalPv;
   const equityValue = equityApproach
-    ? totalPv - a.minorityInterest + a.otherAdjustments
-    : totalPv + a.cash - a.debt - a.minorityInterest + a.otherAdjustments;
+    ? totalPv - a.minorityInterest - (a.preferredStock ?? 0) + a.otherAdjustments
+    : totalPv + a.cash - a.debt - a.minorityInterest - (a.preferredStock ?? 0) + a.otherAdjustments;
   const shareCount = a.sharesOutstanding + Math.max(0, a.dilutiveShares ?? 0);
   const valuePerShare = shareCount > 0 ? equityValue / shareCount : NaN;
 

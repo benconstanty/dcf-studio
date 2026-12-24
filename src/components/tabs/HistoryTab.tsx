@@ -9,7 +9,7 @@ export function HistoryTab({ c }: { c: CompanyData }) {
   // The trailing twelve months, when the 10-Qs give them, sit after the last fiscal year.
   const h = c.ttm ? [...c.historicals, c.ttm] : c.historicals;
   const m = historicalMetrics(h);
-  const colLabel = (i: number) => (c.ttm && i === h.length - 1 ? "TTM" : `FY${String(h[i].fiscalYear).slice(-2)}`);
+  const colLabel = (i: number) => (c.ttm && i === h.length - 1 ? (c.ttm.label.startsWith("TTM") ? "TTM" : "Latest") : `FY${String(h[i].fiscalYear).slice(-2)}`);
   if (!h.length)
     return (
       <Panel title="Reported history">
@@ -38,7 +38,8 @@ export function HistoryTab({ c }: { c: CompanyData }) {
     { label: "SBC % revenue", get: (i) => pct(m[i].sbcPct), sub: true },
     { label: "Cash & investments", get: (i) => mm(h[i].cash) },
     { label: "Debt", get: (i) => mm(h[i].totalDebt) },
-    { label: "Lease liabilities", get: (i) => mm(h[i].leaseLiabilities) },
+    { label: "Finance leases", get: (i) => mm(h[i].leaseLiabilities) },
+    { label: "Operating leases (not debt)", get: (i) => mm(h[i].operatingLeases) },
     { label: "Book equity", get: (i) => mm(h[i].equity) },
     { label: "ROIC (after tax)", get: (i) => pct(m[i].roic), sub: true },
     { label: "ROE", get: (i) => pct(m[i].roe), sub: true },
