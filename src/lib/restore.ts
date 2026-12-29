@@ -60,5 +60,5 @@ export function restoreAssumptions(c: CompanyData, saved: SavedLike | null): { d
   if (!usable || !saved) return { defaults, assumptions: defaults };
   const keep = new Set(overriddenKeys(saved, c));
   const fresh = Object.fromEntries(DATA_KEYS.filter((k) => !keep.has(k)).map((k) => [k, defaults[k]]));
-  return { defaults, assumptions: { ...defaults, ...usable, ...fresh } };
+  return { defaults, assumptions: { ...defaults, ...usable, ...fresh, uncertainty: defaults.uncertainty } };
 }

@@ -7,6 +7,8 @@ Value any US-listed stock in minutes. Type a ticker and DCF Studio reads up to t
 - **Driver-based FCFF model.** Revenue growth with a fade to terminal growth, operating margin converging to a target, effective-to-marginal tax, and reinvestment through a sales-to-capital ratio. Mid-year or year-end discounting.
 - **Terminal value** by perpetuity growth (with return on new capital, so growth has to be paid for) or by exit EV/EBIT, each cross-checked against the other.
 - **WACC builder**: CAPM with the live 10-year Treasury, an editable equity risk premium, beta, cost of debt and target capital structure. Or set WACC directly.
+- **Defaults from the company's own record**: growth from analysts' consensus, cycle-aware target margins, and scenario sizes from its own swings (`src/lib/dcf/profile.ts`).
+- **Cash and burn** for companies with almost no revenue: runway, capital still to raise, dilution, and the revenue today's price needs. The headline reads "Not meaningful" when the DCF has nothing to stand on.
 - **Scenarios**: bear and bull as shifts from your base case, with probabilities and a weighted value.
 - **Sensitivity tables**: WACC × terminal growth, growth × margin, WACC × exit multiple.
 - **Market-implied (reverse DCF)**: the growth, margin or discount rate that today's price implies.
@@ -50,7 +52,7 @@ Open `/t/DEMO` for a fictional sample company that works offline.
 | Price chart | TradingView Advanced Chart widget | Display only; the app can't read prices from it. |
 | Shares, beta, profile, analyst targets, dates | Yahoo Finance via `yahoo-finance2` | Unofficial; if it fails, type the price in. |
 | Risk-free rate | US 10-year Treasury yield (`^TNX`) | Falls back to 4.3%. |
-| Equity risk premium | Default 4.3% (in line with Damodaran's implied ERP) | Edit in the app. |
+| Equity risk premium | Default 4.62% (Damodaran's implied ERP, 1 December 2026) | Edit in the app. |
 
 ## Methodology notes
 

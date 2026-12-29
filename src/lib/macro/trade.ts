@@ -1,3 +1,5 @@
+import { historicalMultiples, stats } from "@/lib/dcf/quality";
+import type { HistoricalYear } from "@/lib/dcf/types";
 import { sectorEtf, type MacroSnapshot } from "./regime";
 import type { TimingData } from "./timing";
 
@@ -12,6 +14,17 @@ export interface ForwardView {
   presentValue: number;
   /** Annualised return from today's price to the target. */
   annualReturn: number | null;
+}
+
+/**
+ * The multiple to expect in 18 months: the stock's own median year-end P/E. Today's price over
+ * next year's earnings would only hand back today's price, so it is the fallback, and labelled.
+ */
+export function defaultForwardPe(h: HistoricalYear[], eps: number | null, price: number | null): { pe: number; basis: "history" | "today" | "none" } {
+  const own = stats(historicalMultiples(h).map((m) => m.pe));
+  if (own && own.n >= 3) return { pe: Math.min(60, Math.max(5, own.median)), basis: "history" };
+  if (eps && eps > 0 && price) return { pe: Math.min(80, Math.max(5, price / eps)), basis: "today" };
+  return { pe: 20, basis: "none" };
 }
 
 export function forwardView(eps: number, pe: number, price: number | null, costOfEquity: number, months = 18): ForwardView | null {

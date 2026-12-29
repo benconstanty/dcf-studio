@@ -1,17 +1,13 @@
 import type { Approach, Assumptions, CompanyData, HistoricalYear } from "./types";
+import { growthOutlook, marginOutlook, median, uncertaintyOf } from "./profile";
 import { syntheticRating, treasuryStockShares } from "./quality";
 
-export const DEFAULT_ERP = 0.043; // Damodaran implied ERP, approx. Edit in the app.
+export const DEFAULT_ERP = 0.0462; // Damodaran implied ERP, trailing 12 months with adjusted payout, 1 December 2026.
 export const DEFAULT_RF = 0.043;
 export const DEFAULT_MARGINAL_TAX = 0.25; // US federal 21% + state
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const num = (x: number | null | undefined, d = 0) => (x == null || !Number.isFinite(x) ? d : x);
-
-function cagr(first: number, last: number, years: number) {
-  if (first <= 0 || last <= 0 || years <= 0) return NaN;
-  return Math.pow(last / first, 1 / years) - 1;
-}
 
 export interface HistoricalMetrics {
   fiscalYear: number;
@@ -69,13 +65,6 @@ export function isFinancial(c: Pick<CompanyData, "sector" | "industry">): boolea
   return /^banks|capital markets|^insurance|mortgage finance|financial conglomerates|savings|thrift|reinsurance|broker.?dealer/.test(ind);
 }
 
-const median = (xs: number[]) => {
-  const s = xs.filter(Number.isFinite).sort((a, b) => a - b);
-  if (!s.length) return NaN;
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-};
-
 /**
  * Build a sensible starting model from reported data. Every number is editable afterwards.
  * `approach` defaults to "equity" for financials and "firm" for everything else.
@@ -92,16 +81,9 @@ export function deriveAssumptions(c: CompanyData, approach: Approach = isFinanci
 
   const baseRevenue = num(last?.revenue, 1000);
   const n = h.length;
-  const lastFy = h[n - 1];
-  const growth3 = n >= 4 ? cagr(h[n - 4].revenue!, lastFy.revenue!, 3) : n >= 2 ? cagr(h[0].revenue!, lastFy.revenue!, n - 1) : 0.05;
-  const revenueGrowth = clamp(Number.isFinite(growth3) ? growth3 : 0.05, -0.1, 0.4);
-
-  // Equity approach works on pre-tax income. The firm approach uses operating income, and
-  // falls back to pre-tax income when a company (often a broker or bank) doesn't report it.
-  const marginOf = (x: HistoricalMetrics) => (equityApproach ? x.pretaxMargin : x.operatingMargin ?? x.pretaxMargin);
-  const currentMargin = clamp(num(recent.length ? marginOf(recent[recent.length - 1]) : null, 0.1), -0.5, 0.7);
-  const avgMargin = median(recent.map((x) => marginOf(x) ?? NaN));
-  const targetMargin = clamp(Number.isFinite(avgMargin) ? Math.max(avgMargin, currentMargin) : currentMargin, -0.2, 0.6);
+  // Growth, margins and their spread come from the company's own record (see profile.ts).
+  const margins = marginOutlook(c, approach);
+  const outlook = growthOutlook(c, margins.cyclical);
 
   const eff = median(recent.map((x) => x.taxRate ?? NaN));
   const effectiveTaxRate = clamp(Number.isFinite(eff) ? eff : 0.2, 0, 0.4);
@@ -146,10 +128,10 @@ export function deriveAssumptions(c: CompanyData, approach: Approach = isFinanci
     approach,
     forecastYears: 10,
     baseRevenue,
-    revenueGrowth,
-    highGrowthYears: 5,
-    currentMargin,
-    targetMargin,
+    revenueGrowth: outlook.growth,
+    highGrowthYears: outlook.years,
+    currentMargin: margins.current,
+    targetMargin: margins.target,
     marginConvergenceYear: 5,
     effectiveTaxRate,
     marginalTaxRate: DEFAULT_MARGINAL_TAX,
@@ -163,7 +145,9 @@ export function deriveAssumptions(c: CompanyData, approach: Approach = isFinanci
     waccOverride: null,
     terminalMethod: "perpetuity",
     terminalGrowth,
-    terminalRoic: Math.max(wacc0 + 0.02, 0.1),
+    // Competition brings returns on new investment down to the cost of capital, so growth after the
+    // forecast adds no value by default. Raise it for a company with a durable moat.
+    terminalRoic: wacc0,
     exitMultiple: equityApproach ? 12 : 15,
     cash: num(last?.cash),
     debt,
@@ -178,6 +162,7 @@ export function deriveAssumptions(c: CompanyData, approach: Approach = isFinanci
     nolBalance: Math.min(Math.max(0, num(c.nolCarryforward)), baseRevenue * 2),
     midYear: true,
     marginOfSafety: 0.25,
+    uncertainty: uncertaintyOf(c, approach, margins.target),
   };
 }
 

@@ -1,7 +1,11 @@
 import { bisect, runDcf } from "./engine";
+import { DEFAULT_UNCERTAINTY, type Uncertainty } from "./profile";
 import type { Assumptions, Scenario, ScenarioShifts } from "./types";
 
 export const valueOf = (a: Assumptions) => runDcf(a).valuePerShare;
+
+/** Shareholders can lose what they paid and no more, so an outcome is never worth less than zero. */
+export const floorAtZero = (v: number) => (v < 0 ? 0 : v);
 
 export const NO_SHIFT: ScenarioShifts = { revenueGrowth: 0, targetMargin: 0, salesToCapital: 1, wacc: 0, terminalGrowth: 0 };
 
@@ -19,28 +23,49 @@ export function applyScenario(base: Assumptions, s: Scenario): Assumptions {
 }
 
 export function scenarioValues(base: Assumptions, scenarios: Scenario[]) {
-  const rows = scenarios.map((s) => ({ scenario: s, value: valueOf(applyScenario(base, s)) }));
+  const rows = scenarios.map((s) => ({ scenario: s, value: floorAtZero(valueOf(applyScenario(base, s))) }));
   const totalP = scenarios.reduce((s, x) => s + x.probability, 0) || 1;
   const weighted = rows.reduce((s, r) => s + (r.value * r.scenario.probability) / totalP, 0);
   return { rows, weighted };
 }
 
-export function defaultScenarios(): Scenario[] {
+/**
+ * Bear and bull move growth and margin one standard deviation each, sized to the company's own
+ * record, so a grocer's margin moves by tenths of a point and a chip maker's by several points.
+ */
+export function defaultScenarios(u: Uncertainty = DEFAULT_UNCERTAINTY): Scenario[] {
   return [
     {
       id: "bear",
       label: "Bear",
       probability: 0.25,
-      shifts: { ...NO_SHIFT, revenueGrowth: -0.04, targetMargin: -0.04, salesToCapital: 0.85 },
+      shifts: { ...NO_SHIFT, revenueGrowth: -u.growth, targetMargin: -u.margin, salesToCapital: 0.85 },
     },
     { id: "base", label: "Base", probability: 0.5, shifts: { ...NO_SHIFT } },
     {
       id: "bull",
       label: "Bull",
       probability: 0.25,
-      shifts: { ...NO_SHIFT, revenueGrowth: 0.04, targetMargin: 0.03, salesToCapital: 1.15 },
+      shifts: { ...NO_SHIFT, revenueGrowth: u.growth, targetMargin: u.margin, salesToCapital: 1.15 },
     },
   ];
+}
+
+/** The fixed shifts every company got before they were sized to its record. */
+const OLD_SHIFTS: Partial<Record<Scenario["id"], ScenarioShifts>> = {
+  bear: { ...NO_SHIFT, revenueGrowth: -0.04, targetMargin: -0.04, salesToCapital: 0.85 },
+  bull: { ...NO_SHIFT, revenueGrowth: 0.04, targetMargin: 0.03, salesToCapital: 1.15 },
+};
+
+/** Saved scenarios, with any still on the old fixed shifts moved to the company's own. Yours stay. */
+export function restoreScenarios(saved: Scenario[] | undefined, u?: Uncertainty): Scenario[] {
+  const fresh = defaultScenarios(u);
+  if (!saved?.length || !saved.every((s) => s.shifts)) return fresh;
+  return saved.map((s) => {
+    const old = OLD_SHIFTS[s.id];
+    const untouched = old && (Object.keys(old) as (keyof ScenarioShifts)[]).every((k) => ({ ...NO_SHIFT, ...s.shifts })[k] === old[k]);
+    return untouched ? { ...s, shifts: fresh.find((f) => f.id === s.id)!.shifts } : s;
+  });
 }
 
 export type SensitivityKey = "wacc" | "terminalGrowth" | "revenueGrowth" | "targetMargin" | "exitMultiple";
@@ -101,20 +126,22 @@ export function reverseDcf(a: Assumptions, price: number, target: ReverseTarget)
 /** One-at-a-time swings for a tornado chart: value at low / high for each driver. */
 export function tornado(a: Assumptions) {
   const w = runDcf(a).wacc.wacc;
+  const u = a.uncertainty ?? DEFAULT_UNCERTAINTY;
+  const pts = (x: number) => `${(x * 100).toFixed(1)} pts`;
   const drivers: { label: string; low: Assumptions; high: Assumptions; lowLabel: string; highLabel: string }[] = [
     {
       label: "Revenue growth",
-      low: { ...a, revenueGrowth: a.revenueGrowth - 0.03 },
-      high: { ...a, revenueGrowth: a.revenueGrowth + 0.03 },
-      lowLabel: "−3 pts",
-      highLabel: "+3 pts",
+      low: { ...a, revenueGrowth: a.revenueGrowth - u.growth },
+      high: { ...a, revenueGrowth: a.revenueGrowth + u.growth },
+      lowLabel: `−${pts(u.growth)}`,
+      highLabel: `+${pts(u.growth)}`,
     },
     {
       label: "Target margin",
-      low: { ...a, targetMargin: a.targetMargin - 0.03 },
-      high: { ...a, targetMargin: a.targetMargin + 0.03 },
-      lowLabel: "−3 pts",
-      highLabel: "+3 pts",
+      low: { ...a, targetMargin: a.targetMargin - u.margin },
+      high: { ...a, targetMargin: a.targetMargin + u.margin },
+      lowLabel: `−${pts(u.margin)}`,
+      highLabel: `+${pts(u.margin)}`,
     },
     {
       label: a.approach === "equity" ? "Cost of equity" : "WACC",
@@ -143,7 +170,7 @@ export function tornado(a: Assumptions) {
     .sort((x, y) => Math.abs(y.high - y.low) - Math.abs(x.high - x.low));
 }
 
-/** Simple Monte Carlo over the key drivers using independent normal shocks. */
+/** Simple Monte Carlo over the key drivers using independent normal shocks, sized to the company. */
 export function monteCarlo(a: Assumptions, n = 2000, seed = 7) {
   let s = seed;
   const rand = () => {
@@ -156,16 +183,17 @@ export function monteCarlo(a: Assumptions, n = 2000, seed = 7) {
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
   };
   const w = runDcf(a).wacc.wacc;
+  const u = a.uncertainty ?? DEFAULT_UNCERTAINTY;
   const out: number[] = [];
   for (let i = 0; i < n; i++) {
     const v = valueOf({
       ...a,
-      revenueGrowth: a.revenueGrowth + normal() * 0.03,
-      targetMargin: a.targetMargin + normal() * 0.025,
+      revenueGrowth: a.revenueGrowth + normal() * u.growth,
+      targetMargin: a.targetMargin + normal() * u.margin,
       waccOverride: Math.max(a.terminalGrowth + 0.01, w + normal() * 0.0075),
       salesToCapital: Math.max(0.3, a.salesToCapital * (1 + normal() * 0.15)),
     });
-    if (Number.isFinite(v)) out.push(v);
+    if (Number.isFinite(v)) out.push(floorAtZero(v));
   }
   out.sort((x, y) => x - y);
   const q = (p: number) => out[Math.min(out.length - 1, Math.floor(p * out.length))];

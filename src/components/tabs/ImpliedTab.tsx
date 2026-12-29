@@ -64,7 +64,7 @@ export function ImpliedTab({ a, c, price, base }: { a: Assumptions; c: CompanyDa
       </Panel>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Panel title="What moves the value most" info="tornado" tour="tornado" note="Value per share when each driver swings alone">
+        <Panel title="What moves the value most" info="tornado" tour="tornado" note="Value per share when each driver swings alone, by this company's usual range">
           <ul className="grid gap-3">
             {tor.map((t) => {
               const l = Math.min(t.low, t.high);

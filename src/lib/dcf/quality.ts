@@ -190,7 +190,8 @@ export function syntheticRating(ebit: number | null, interest: number | null, de
   if (!ok(ebit)) return null;
   const small = ok(marketCap) && marketCap < 5e9;
   if (!ok(interest) || interest <= 0) {
-    if (debt <= 0) return { coverage: Infinity, rating: "AAA", spread: LARGE[0][2], small, note: "No debt" };
+    // No debt says nothing about the credit of a company that loses money.
+    if (debt <= 0 && ebit > 0) return { coverage: Infinity, rating: "AAA", spread: LARGE[0][2], small, note: "No debt" };
     return null;
   }
   const coverage = ebit / interest;

@@ -1,6 +1,6 @@
 "use client";
 import { create } from "zustand";
-import { defaultScenarios } from "@/lib/dcf/analysis";
+import { defaultScenarios, restoreScenarios } from "@/lib/dcf/analysis";
 import { deriveAssumptions } from "@/lib/dcf/defaults";
 import { dataBase, restoreAssumptions, type DataKey } from "@/lib/restore";
 import type { Approach, Assumptions, CompanyData, JournalEntry, Scenario, ScenarioShifts, Story } from "@/lib/dcf/types";
@@ -129,7 +129,7 @@ export const useModel = create<ModelState>((set, get) => ({
       company: c,
       defaults,
       assumptions,
-      scenarios: saved?.scenarios?.every((x) => x.shifts) ? saved.scenarios : defaultScenarios(),
+      scenarios: restoreScenarios(saved?.scenarios, defaults.uncertainty),
       // A live price always wins over a stale saved one, unless you typed your own.
       price: keepPrice ? get().price : (c.price ?? saved?.price ?? null),
       priceManual: !!keepPrice,
@@ -162,6 +162,7 @@ export const useModel = create<ModelState>((set, get) => ({
         salesToCapital: d.salesToCapital,
         terminalRoic: d.terminalRoic,
         exitMultiple: d.exitMultiple,
+        uncertainty: d.uncertainty,
         waccOverride: null,
       },
     });
@@ -203,7 +204,7 @@ export const useModel = create<ModelState>((set, get) => ({
     set({
       defaults,
       assumptions: defaults,
-      scenarios: defaultScenarios(),
+      scenarios: defaultScenarios(defaults.uncertainty),
       price: company.price,
       priceManual: false,
       notes: "",

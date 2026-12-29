@@ -134,6 +134,7 @@ describe("synthetic rating", () => {
   });
   it("treats a company with no debt as AAA", () => {
     expect(syntheticRating(100, 0, 0, 1e9)!.rating).toBe("AAA");
+    expect(syntheticRating(-100, 0, 0, 1e9)).toBeNull(); // no debt, but losing money
   });
 });
 

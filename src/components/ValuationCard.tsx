@@ -77,6 +77,8 @@ function Card(p: ValuationCardProps) {
   const s = useScale(p);
   const { currency: ccy, price, base, bear, bull, weighted, p10, p90 } = p;
   const gap = vsPrice(base, price);
+  // Whole dollars are too coarse for a stock that trades at a few of them.
+  const d = s && s.hi - s.lo < 10 ? 2 : 0;
 
   return (
     <section
@@ -136,7 +138,7 @@ function Card(p: ValuationCardProps) {
               <div
                 className="absolute top-[62px] h-[6px] rounded-full bg-gradient-to-r from-brass/25 to-brass/80"
                 style={{ left: s.x(Math.min(bear, bull)), width: `calc(${s.x(Math.max(bear, bull))} - ${s.x(Math.min(bear, bull))})` }}
-                title={`Bear ${money(bear, ccy, 0)} to bull ${money(bull, ccy, 0)}`}
+                title={`Bear ${money(bear, ccy, d)} to bull ${money(bull, ccy, d)}`}
               />
             )}
             {[bear, bull].filter(ok).map((v) => (
@@ -159,7 +161,7 @@ function Card(p: ValuationCardProps) {
                     className="num whitespace-nowrap rounded-full border border-brass/35 bg-[color-mix(in_oklab,var(--brass)_14%,var(--surface))] px-2.5 py-[3px] text-[11px] font-semibold text-brass"
                     style={edgeSafe(s.frac(base))}
                   >
-                    BASE {money(base, ccy, 0)}
+                    BASE {money(base, ccy, d)}
                   </div>
                 </div>
                 <div
@@ -184,7 +186,7 @@ function Card(p: ValuationCardProps) {
             <div className="absolute inset-x-0 bottom-0 h-[14px] text-[10.5px] text-faint">
               {s.ticks.map((t) => (
                 <span key={t} className={clsx("num absolute", t === 0 && s.crossesZero && "text-down")} style={{ left: s.x(t), ...edgeSafe(s.frac(t)) }}>
-                  {money(t, ccy, 0)}
+                  {money(t, ccy, d)}
                 </span>
               ))}
             </div>
@@ -192,7 +194,7 @@ function Card(p: ValuationCardProps) {
 
           <figcaption className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-faint">
             <LegendItem swatch={<span className="size-2 rounded-full bg-brass shadow-[0_0_6px_var(--brass)]" />}>Base</LegendItem>
-            <LegendItem swatch={<span className="size-[7px] rotate-45 rounded-[1px] border-[1.5px] border-brass" />}>Weighted {money(weighted, ccy, 0)}</LegendItem>
+            <LegendItem swatch={<span className="size-[7px] rotate-45 rounded-[1px] border-[1.5px] border-brass" />}>Weighted {money(weighted, ccy, d)}</LegendItem>
             <LegendItem swatch={<span className="h-[4px] w-4 rounded-full bg-gradient-to-r from-brass/25 to-brass/80" />}>Bear → bull</LegendItem>
             <LegendItem swatch={<span className="h-2.5 w-4 rounded-full bg-brass/10 ring-1 ring-inset ring-brass/25" />}>80% of simulations</LegendItem>
           </figcaption>
@@ -208,7 +210,7 @@ function Card(p: ValuationCardProps) {
             ["Bull", bull, "bg-brass/60"],
           ] as const
         ).map(([label, v, dot]) => {
-          const d = vsPrice(v, price);
+          const diff = vsPrice(v, price);
           return (
             <div key={label} className="px-5 py-3 sm:px-7">
               <Eyebrow>
@@ -216,8 +218,8 @@ function Card(p: ValuationCardProps) {
                 {label}
               </Eyebrow>
               <div className="mt-1 flex items-baseline gap-2">
-                <span className={clsx("num text-[16px] font-semibold tracking-tight", label === "Base" && "text-brass")}>{money(v, ccy, 0)}</span>
-                {ok(d) && <span className={clsx("num text-[11px]", d >= 0 ? "text-up" : "text-down")}>{signedPct(d)}</span>}
+                <span className={clsx("num text-[16px] font-semibold tracking-tight", label === "Base" && "text-brass")}>{money(v, ccy, d)}</span>
+                {ok(diff) && <span className={clsx("num text-[11px]", diff >= 0 ? "text-up" : "text-down")}>{signedPct(diff)}</span>}
               </div>
             </div>
           );

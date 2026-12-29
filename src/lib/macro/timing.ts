@@ -51,7 +51,8 @@ export interface RevisionPeriod {
 
 export interface Revisions {
   periods: RevisionPeriod[];
-  verdict: "Rising" | "Falling" | "Flat" | null;
+  /** "Mixed" when periods, or the analysts behind them, disagree on the direction. */
+  verdict: "Rising" | "Falling" | "Flat" | "Mixed" | null;
 }
 
 export interface Catalyst {
@@ -154,7 +155,10 @@ const LABELS: Record<string, string> = { "0q": "This quarter", "+1q": "Next quar
 const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
 const change = (now: number | null, then: number | null) => (now == null || then == null || then === 0 ? null : (now - then) / Math.abs(then));
 
-/** Parse Yahoo's earningsTrend into revision rows, and judge the direction from the fiscal-year rows. */
+/**
+ * Parse Yahoo's earningsTrend into revision rows and judge the direction. Every period votes, so
+ * one large percentage change on a small number can't outvote the others.
+ */
 export function revisionsFrom(trend: RawTrend[]): Revisions | null {
   const periods = trend
     .filter((t) => t.period && LABELS[t.period])
@@ -180,9 +184,14 @@ export function revisionsFrom(trend: RawTrend[]): Revisions | null {
     })
     .filter((p) => p.current != null);
   if (!periods.length) return null;
-  const years = periods.filter((p) => p.period.endsWith("y") && p.chg90 != null);
-  const basis = years.length ? years : periods.filter((p) => p.chg90 != null);
-  if (!basis.length) return { periods, verdict: null };
-  const avg = basis.reduce((a, p) => a + (p.chg90 ?? 0), 0) / basis.length;
-  return { periods, verdict: avg > 0.01 ? "Rising" : avg < -0.01 ? "Falling" : "Flat" };
+  const votes = periods.filter((p) => p.chg90 != null).map((p) => (p.chg90! > 0.01 ? 1 : p.chg90! < -0.01 ? -1 : 0));
+  if (!votes.length) return { periods, verdict: null };
+  // Analysts raising or cutting their fiscal-year numbers in the last month, as one more vote.
+  const years = periods.filter((p) => p.period.endsWith("y"));
+  const ups = years.reduce((s, p) => s + (p.up30 ?? 0), 0);
+  const downs = years.reduce((s, p) => s + (p.down30 ?? 0), 0);
+  if (ups !== downs) votes.push(ups > downs ? 1 : -1);
+  const up = votes.includes(1);
+  const down = votes.includes(-1);
+  return { periods, verdict: up && down ? "Mixed" : up ? "Rising" : down ? "Falling" : "Flat" };
 }

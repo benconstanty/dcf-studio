@@ -1,6 +1,7 @@
 import { runDcf } from "@/lib/dcf/engine";
 import { reverseDcf, scenarioValues, tornado } from "@/lib/dcf/analysis";
 import { investmentRates, rappaport } from "@/lib/dcf/rappaport";
+import { MATURE_YEAR, type BurnView } from "@/lib/dcf/burn";
 import { historicalMetrics } from "@/lib/dcf/defaults";
 import type { Assumptions, CompanyData, JournalEntry, Scenario, Story } from "@/lib/dcf/types";
 import { insights, MULTIPLE_KEYS } from "@/lib/insights";
@@ -11,7 +12,7 @@ import { computeWacc } from "@/lib/dcf/engine";
 import { sectorEtf, type MacroSnapshot } from "@/lib/macro/regime";
 import type { TimingData } from "@/lib/macro/timing";
 import { rateSensitivity } from "@/lib/macro/rates";
-import { forwardView, setupChecks, suggestSize } from "@/lib/macro/trade";
+import { defaultForwardPe, forwardView, setupChecks, suggestSize } from "@/lib/macro/trade";
 
 /**
  * A structured markdown brief to paste into Claude. It carries the numbers and the open
@@ -35,7 +36,9 @@ export function buildBrief(
   const sv = scenarioValues(a, scenarios);
   const tor = tornado(a);
   const hist = historicalMetrics(c.historicals).slice(-6);
-  const upside = price ? v.valuePerShare / price - 1 : NaN;
+  const { verdict } = x;
+  const usesDcf = verdict.value != null && verdict.source === "dcf";
+  const upside = price ? x.value / price - 1 : NaN;
   const impliedGrowth = price ? reverseDcf(a, price, "revenueGrowth") : NaN;
   const impliedMargin = price ? reverseDcf(a, price, "targetMargin") : NaN;
   const T = terms(a.approach);
@@ -52,12 +55,15 @@ export function buildBrief(
     `## Snapshot`,
     `- Sector: ${c.sector ?? "n/a"} / ${c.industry ?? "n/a"}`,
     `- Price: ${money(price, ccy)} · Shares: ${big(a.sharesOutstanding)} · Market cap: ${big(price ? price * a.sharesOutstanding : null, ccy)}`,
-    `- Intrinsic value (base): **${money(v.valuePerShare, ccy)}** per share (${Number.isFinite(upside) ? (upside >= 0 ? "+" : "") + pct(upside) : "n/a"} vs price)`,
-    `- Probability-weighted value: ${money(sv.weighted, ccy)}`,
+    verdict.value != null
+      ? `- Intrinsic value (${usesDcf ? "base" : "cash-and-burn view"}): **${money(verdict.value, ccy)}** per share (${Number.isFinite(upside) ? (upside >= 0 ? "+" : "") + pct(upside) : "n/a"} vs price)`
+      : `- Intrinsic value: **not meaningful**. ${verdict.reason} Treat the DCF, scenario and driver figures below as mechanical output, not a value.`,
+    usesDcf ? `- Probability-weighted value: ${money(sv.weighted, ccy)}` : "",
     `- Implied return at today's price: ${pct(x.implied)} vs a ${pct(x.hurdle)} hurdle${Number.isFinite(x.implied) ? ` (${pts(x.implied - x.hurdle)})` : ""}; buy below ${money(x.buyBelow, ccy)} for a ${pct(x.mos, 0)} margin of safety`,
     c.ttm ? `- Base period: ${c.ttm.label}` : "",
     c.description ? `- Business: ${c.description.slice(0, 600)}` : "",
     "",
+    verdict.burn ? burnSection(verdict.burn, ccy) : "",
     `## Recent history`,
     `| FY | Revenue | Growth | Op. margin | Pre-tax margin | Tax rate | ROIC | ROE |`,
     `|---|---|---|---|---|---|---|---|`,
@@ -146,7 +152,7 @@ export function buildBrief(
     `- Rappaport value (no growth after the forecast): ${money(rap.valuePerShare, ccy)} per share vs ${money(v.valuePerShare, ccy)} in the base DCF`,
     "",
     v.warnings.length ? `## Model warnings\n${v.warnings.map((w) => `- ${w}`).join("\n")}\n` : "",
-    timing ? macroSection(c, a, price, v.valuePerShare, story, timing.macro, timing.stock) : "",
+    timing ? macroSection(c, a, price, x.value, story, timing.macro, timing.stock) : "",
     story ? storySection(story, v.years.at(-1)?.revenue ?? NaN, a.forecastYears, ccy) : "",
     journal?.length
       ? `## Decision journal (latest ${Math.min(3, journal.length)})\n${journal
@@ -158,6 +164,19 @@ export function buildBrief(
     `_Data: ${c.sources.join("; ")}. Generated ${new Date().toISOString().slice(0, 10)}._`,
   ];
   return lines.filter((l, i, arr) => !(l === "" && arr[i - 1] === "")).join("\n");
+}
+
+function burnSection(b: BurnView, ccy: string) {
+  const i = b.inputs;
+  const lines = [
+    `## Cash and burn`,
+    `- Net cash ${big(b.netCash, ccy)} (${money(b.netCashPerShare, ccy)} per share); uses ${big(i.annualBurn, ccy)} a year today, falling to zero over ${i.yearsToBreakEven} years`,
+    `- Cash lasts ${b.runwayMonths == null ? "until break-even" : `about ${Math.floor(b.runwayMonths)} months`}; still to raise ${big(b.toRaise, ccy)}${b.dilution > 0 ? `, which at today's price is ${pct(b.dilution, 0)} of the enlarged company` : ""}`,
+  ];
+  if (Number.isFinite(b.requiredRevenue))
+    lines.push(`- Today's price needs year-${MATURE_YEAR} revenue of ${big(b.requiredRevenue, ccy)} at a ${pct(i.matureMargin, 0)} operating margin and a ${pct(i.successChance, 0)} chance of success`);
+  if (i.matureRevenue != null) lines.push(`- My year-${MATURE_YEAR} revenue: ${big(i.matureRevenue, ccy)}`);
+  return lines.join("\n") + "\n";
 }
 
 function describeOverrides(s: Scenario, a: Assumptions) {
@@ -225,7 +244,7 @@ function macroSection(
   out.push(`- Rate sensitivity: ${money(at(-0.01), ccy)} per share if rates fall 1 point, ${money(at(0.01), ccy)} if they rise 1 point (about ${rs.duration == null ? "n/a" : `${Math.abs(rs.duration * 100).toFixed(0)}%`} per point).`);
   const next = c.street?.years.find((y) => y.label.startsWith("Next"));
   const eps = story?.forwardEps ?? (next?.eps && next.eps > 0 ? next.eps : null);
-  const pe = story?.forwardPe ?? (eps && price ? Math.min(80, Math.max(5, price / eps)) : 20);
+  const pe = story?.forwardPe ?? defaultForwardPe(c.historicals, eps, price).pe;
   const ke = computeWacc(a).costOfEquity;
   const fwd = eps ? forwardView(eps, pe, price, ke) : null;
   if (fwd)

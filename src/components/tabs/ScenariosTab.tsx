@@ -21,7 +21,7 @@ export function ScenariosTab({ a, currency, price }: { a: Assumptions; currency:
       <Panel
         title="Scenarios"
         info="scenarios"
-        note="Bear and bull are shifts from your base case, so they move when the base moves."
+        note="Bear and bull shift your base case by the usual swing in this company's own growth and margins."
       >
         <div className="grid gap-4 md:grid-cols-3">
           {rows.map(({ scenario: s, value }) => {

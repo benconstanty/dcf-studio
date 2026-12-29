@@ -51,14 +51,14 @@ export const LESSONS = {
     what: "Annual growth during the high-growth period, before it fades to terminal growth.",
     think:
       "Use base rates (Mauboussin): very few large companies sustain double-digit growth for a decade, and growth rates regress toward the economy over time. Start from the outside view, then adjust for what is genuinely different about this company.",
-    rule: "Check your number against the 3, 5 and 10-year history and against the company's size. Bigger companies grow slower.",
+    rule: "The default is the analysts' consensus, or the company's own three-year rate when there is none. Check your number against the 3, 5 and 10-year history and against the company's size. Bigger companies grow slower.",
   },
   highGrowthYears: {
     title: "Years at that growth",
     what: "How long the company keeps its current growth rate before it starts to fade.",
     think:
       "This is the competitive advantage period in disguise: how long can the business outgrow the economy before competitors, saturation or size catch up?",
-    rule: "3–5 years for most companies; longer only with a clear, durable advantage.",
+    rule: "The default is 5 years, or 3–4 for fast growers. 3–5 years for most companies; longer only with a clear, durable advantage.",
   },
   forecastYears: {
     title: "Forecast length",
@@ -104,7 +104,7 @@ export const LESSONS = {
     what: "The margin you expect the business to settle at once mature.",
     think:
       "This is one of the two or three inputs that drive most of the value. Anchor it to the company's own history and to the best peers in its industry, then ask what would let it do better or force it to do worse: scale, pricing power, competition.",
-    rule: "Margins above the industry's best need an explicit reason.",
+    rule: "The default is midway between today's margin and its three-year median, or the full-cycle median for a cyclical company. Margins above the industry's best need an explicit reason.",
   },
   marginConvergenceYear: {
     title: "Margin reached by year",
@@ -185,7 +185,7 @@ export const LESSONS = {
     what: "The return the company earns on money reinvested in the terminal period.",
     think:
       "This is where the moat shows up in the long run. If returns equal the cost of capital, growth adds nothing to value. A wide moat lets returns stay above it for longer.",
-    rule: "Set it equal to WACC for an average company, a few points above it for a durable franchise.",
+    rule: "The default equals WACC, which suits an average company. Set it a few points higher for a durable franchise.",
   },
   exitMultiple: {
     title: "Exit EV / EBIT",
@@ -249,6 +249,13 @@ export const LESSONS = {
       "Investors decide on returns, not on values. Compare it with your hurdle (the cost of equity): the gap is the excess return the model says you are being paid. A price far below value but an implied return only a point above the hurdle is a thinner edge than it looks.",
     rule: "Many investors want the implied return 3+ points above their hurdle before acting.",
   },
+  burn: {
+    title: "Cash and burn",
+    what: "For a company with almost no revenue: the cash it holds, how long it lasts, how much must still be raised, and the revenue it would need one day to justify today's price.",
+    think:
+      "Past margins say nothing here, so a normal DCF gives nonsense. Ask three things: does the cash reach break-even, how much of the company will be sold to get there, and is the revenue the price needs believable?",
+    rule: "Under 24 months of cash, expect new shares soon. The lower the share price, the more of the company they take.",
+  },
   marginOfSafety: {
     title: "Margin of safety",
     what: "The discount to intrinsic value you demand before buying. The buy-below price is value × (1 − margin of safety).",
@@ -278,7 +285,7 @@ export const LESSONS = {
   },
   forward18m: {
     title: "18 months out",
-    what: "Next fiscal year's EPS times the P/E you expect the market to pay in 18 months, then discounted back at the cost of equity.",
+    what: "Next fiscal year's EPS times the P/E you expect the market to pay in 18 months, then discounted back at the cost of equity. The P/E starts at the stock's own median.",
     think: "\"Never invest in the present.\" Markets price where earnings are heading, so picture the stock 18 months ahead and ask what it will trade at then.",
     rule: "Compare it with the DCF: far above means you are counting on the multiple, not the cash flows.",
   },
@@ -445,7 +452,7 @@ export const LESSONS = {
   },
   scenarios: {
     title: "Scenarios",
-    what: "Bear and bull cases as shifts from your base case, each with a probability.",
+    what: "Bear and bull cases as shifts from your base case, each with a probability. The default shifts are one standard deviation of this company's own growth and margins.",
     think:
       "Write the story first, then the numbers: what has to happen for the bull case, what breaks in the bear case? Damodaran calls this joining narrative and numbers.",
     rule: "If the bear case is a permanent loss of capital, size the position accordingly, however good the base case looks.",
@@ -709,10 +716,29 @@ export const TOUR: TourStep[] = [
 ];
 
 /** Bump when the walkthrough below changes, so the What's new button pulses again. */
-export const WHATS_NEW_VERSION = "2026-12-macro";
+export const WHATS_NEW_VERSION = "2026-12-defaults";
 
 /** A walkthrough of the frameworks added in December 2026, in the order you'd use them. */
 export const WHATS_NEW: TourStep[] = [
+  {
+    title: "New: defaults that fit each company",
+    body:
+      "Starting values now come from each company's own record. Growth starts from analysts' estimates, margins allow for the business cycle, and bear and bull move by as much as this company usually moves. Models you saved keep your numbers: use Reset all to see the new defaults.",
+  },
+  {
+    target: "revenueGrowth",
+    lesson: "revenueGrowth",
+    title: "Where each default comes from",
+    body: "Growth and target margin now say what they are based on. The note goes away once you type your own number.",
+  },
+  {
+    target: "tab-model",
+    tab: "model",
+    lesson: "burn",
+    title: "When a value means nothing, the app says so",
+    body:
+      "If the model never reaches a profit, the headline reads Not meaningful. Companies living off their cash also get a Cash and burn panel on the Model tab: how long the money lasts, how much they must still raise, and the revenue today's price needs.",
+  },
   {
     title: "New: Macro & Timing, the Druckenmiller lens",
     body:

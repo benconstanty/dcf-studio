@@ -83,6 +83,8 @@ export interface CompanyData {
   industry?: string;
   description?: string;
   price: number | null;
+  /** Currency the shares trade in, when it differs from the reporting currency. */
+  priceCurrency?: string;
   sharesOutstanding: number | null;
   marketCap: number | null;
   beta: number | null;
@@ -111,6 +113,15 @@ export type TerminalMethod = "perpetuity" | "exitMultiple";
  * cost of equity, and there is no cash/debt bridge.
  */
 export type Approach = "firm" | "equity";
+
+/** Your entries for a company living off its cash. Anything left out uses the default. */
+export interface BurnInputs {
+  annualBurn?: number;
+  yearsToBreakEven?: number;
+  successChance?: number;
+  matureRevenue?: number;
+  matureMargin?: number;
+}
 
 /** Every input the model needs. Rates are decimals (0.08 = 8%). */
 export interface Assumptions {
@@ -162,6 +173,10 @@ export interface Assumptions {
   midYear: boolean;
   /** Discount to value you want before buying. Display only: it changes no value. */
   marginOfSafety?: number;
+  /** One standard deviation of growth and margin, from the company's record. Sizes the scenarios, sensitivity and simulation. */
+  uncertainty?: { growth: number; margin: number };
+  /** Your entries in the cash-and-burn view. */
+  burn?: BurnInputs;
 }
 
 export interface ProjectionYear {

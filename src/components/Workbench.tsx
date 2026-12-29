@@ -24,6 +24,8 @@ import { useLiveQuotes } from "@/lib/useLiveQuotes";
 import { fetchCompany } from "@/lib/fetchCompany";
 import { DATA_KEYS, type DataKey } from "@/lib/restore";
 import type { Assumptions } from "@/lib/dcf/types";
+import { comparablePrice } from "@/lib/dcf/meaning";
+import { BurnPanel } from "./BurnPanel";
 import { ModelTab } from "./tabs/ModelTab";
 import { ScenariosTab } from "./tabs/ScenariosTab";
 import { SensitivityTab } from "./tabs/SensitivityTab";
@@ -191,11 +193,12 @@ function Loading({ ticker }: { ticker: string }) {
 function Ready() {
   const c = useModel((s) => s.company)!;
   const liveA = useModel((s) => s.assumptions)!;
-  const price = useModel((s) => s.price);
+  const shownPrice = useModel((s) => s.price);
   const setPrice = useModel((s) => s.setPrice);
   const setLivePrice = useModel((s) => s.setLivePrice);
   const backToMarketPrice = useModel((s) => s.backToMarketPrice);
   const priceManual = useModel((s) => s.priceManual);
+  const price = comparablePrice(c, shownPrice, priceManual);
   const refresh = useRefresh(c);
   const canRefresh = c.ticker !== "DEMO" && c.sources[0] !== "Manual inputs";
   const live = useLiveQuotes([c.ticker])[c.ticker];
@@ -230,9 +233,13 @@ function Ready() {
   const x = useMemo(() => insights(c, liveA, price, v), [c, liveA, price, v]);
 
   const lastFy = c.historicals.at(-1)?.fiscalYear ?? new Date().getFullYear() - 1;
-  const upside = price ? v.valuePerShare / price - 1 : NaN;
-  const bear = sv.rows.find((r) => r.scenario.id === "bear")?.value ?? NaN;
-  const bull = sv.rows.find((r) => r.scenario.id === "bull")?.value ?? NaN;
+  // No range around a number that means nothing: scenarios and simulation run on the DCF only.
+  const verdict = x.verdict;
+  const usesDcf = verdict.value != null && verdict.source === "dcf";
+  const upside = price ? x.value / price - 1 : NaN;
+  const bear = usesDcf ? (sv.rows.find((r) => r.scenario.id === "bear")?.value ?? NaN) : NaN;
+  const bull = usesDcf ? (sv.rows.find((r) => r.scenario.id === "bull")?.value ?? NaN) : NaN;
+  const weighted = usesDcf ? sv.weighted : NaN;
   const T = terms(liveA.approach);
   const financial = isFinancial(c);
   const approachNote = financial
@@ -240,7 +247,7 @@ function Ready() {
       ? `${c.industry} company, so it is valued on equity: cash flow to shareholders at the cost of equity. Its debt and cash are part of the business, not financing.`
       : `${c.industry} company valued as a firm. Its debt and cash are part of the business, so the Equity approach under Assumptions usually fits better.`
     : null;
-  const warnings = [...(approachNote ? [approachNote] : []), ...c.warnings, ...v.warnings];
+  const warnings = [...(verdict.reason ? [`No value shown. ${verdict.reason}`] : []), ...(approachNote ? [approachNote] : []), ...c.warnings, ...(verdict.burn && !usesDcf ? [] : v.warnings)];
   const mcap = price ? price * liveA.sharesOutstanding : null;
   const bookEquity = liveA.bookEquity ?? c.historicals.at(-1)?.equity ?? null;
 
@@ -274,7 +281,7 @@ function Ready() {
           <dl className="num mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12px]">
             {[
               ["TICKER", c.ticker],
-              ["PX", price != null ? price.toFixed(2) : "–"],
+              ["PX", shownPrice != null ? `${shownPrice.toFixed(2)}${price == null && c.priceCurrency ? ` ${c.priceCurrency}` : ""}` : "–"],
               ["MCAP", big(price ? price * liveA.sharesOutstanding : c.marketCap, c.currency)],
               ["SHARES", big(liveA.sharesOutstanding)],
               ["BETA", c.beta != null ? c.beta.toFixed(2) : "–"],
@@ -307,17 +314,20 @@ function Ready() {
               Intrinsic value per share
               <InfoTip id="intrinsic" />
             </div>
-            <div className="num text-[clamp(36px,5vw,56px)] font-bold leading-none tracking-[-0.04em] text-brass">
-              {money(v.valuePerShare, c.currency)}
-            </div>
+            {verdict.value != null ? (
+              <div className="num text-[clamp(36px,5vw,56px)] font-bold leading-none tracking-[-0.04em] text-brass">{money(verdict.value, c.currency)}</div>
+            ) : (
+              <div className="text-[clamp(22px,3vw,32px)] font-bold leading-tight tracking-[-0.02em] text-brass">Not meaningful</div>
+            )}
+            {verdict.value != null && verdict.source === "burn" && <div className="text-[11.5px] text-muted">From your cash-and-burn inputs</div>}
           </div>
           <div className="pb-1">
             <label htmlFor="price" className="block text-[12.5px] text-muted">
               Market price
             </label>
-            <PriceInput price={price} onChange={setPrice} />
+            <PriceInput price={shownPrice} onChange={setPrice} />
             <div className={clsx("num text-[13px] font-medium", upside >= 0 ? "text-up" : "text-down")}>
-              {Number.isFinite(upside) ? `${signedPct(upside)} ${upside >= 0 ? "upside" : "downside"}` : " "}
+              {Number.isFinite(upside) ? `${signedPct(upside)} ${upside >= 0 ? "upside" : "downside"}` : shownPrice != null && price == null ? `In ${c.priceCurrency}, not comparable` : " "}
             </div>
             {priceManual ? (
               <button onClick={() => backToMarketPrice(live?.price ?? null)} className="num text-[11.5px] text-brass hover:underline">
@@ -335,12 +345,12 @@ function Ready() {
         className={c.ticker === "DEMO" ? "lg:col-span-3" : "lg:col-span-2"}
         currency={c.currency}
         price={price}
-        base={v.valuePerShare}
+        base={x.value}
         bear={bear}
         bull={bull}
-        weighted={sv.weighted}
-        p10={mc.p10}
-        p90={mc.p90}
+        weighted={weighted}
+        p10={usesDcf ? mc.p10 : NaN}
+        p90={usesDcf ? mc.p90 : NaN}
         metrics={[
           T.eq
             ? {
@@ -352,13 +362,13 @@ function Ready() {
             : {
                 label: "Enterprise value",
                 info: "enterpriseValue",
-                value: big(v.enterpriseValue, c.currency),
-                sub: Number.isFinite(v.terminalShare) ? `${pct(1 - v.terminalShare, 0)} from the forecast years` : undefined,
+                value: usesDcf ? big(v.enterpriseValue, c.currency) : "–",
+                sub: usesDcf && Number.isFinite(v.terminalShare) ? `${pct(1 - v.terminalShare, 0)} from the forecast years` : undefined,
               },
           {
             label: "Equity value",
             info: T.equityValueLesson,
-            value: big(v.equityValue, c.currency),
+            value: usesDcf ? big(v.equityValue, c.currency) : "–",
             sub: mcap ? `Market cap ${big(mcap, c.currency)}` : undefined,
           },
           T.eq
@@ -367,21 +377,21 @@ function Ready() {
           {
             label: "Terminal value share",
             info: "terminalShare",
-            value: pct(v.terminalShare, 0),
-            sub: Number.isFinite(v.terminalShare) ? (v.terminalShare > 0.8 ? "Above 80%: fragile" : "Caution above 80%") : "Not meaningful: value ≤ 0",
-            tone: v.terminalShare > 0.8 ? "down" : undefined,
+            value: usesDcf ? pct(v.terminalShare, 0) : "–",
+            sub: usesDcf && Number.isFinite(v.terminalShare) ? (v.terminalShare > 0.8 ? "Above 80%: fragile" : "Caution above 80%") : "Not meaningful",
+            tone: usesDcf && v.terminalShare > 0.8 ? "down" : undefined,
           },
           {
             label: `Year-${liveA.forecastYears} ${T.returns}`,
             info: T.returnsLesson,
-            value: pct(v.years.at(-1)?.roic),
+            value: usesDcf ? pct(v.years.at(-1)?.roic) : "–",
             sub: `vs ${T.rate.replace("Cost of equity", "cost of equity")} ${pct(v.wacc.wacc, 1)}`,
           },
           {
             label: "Weighted value",
             info: "weighted",
-            value: money(sv.weighted, c.currency),
-            sub: price ? `${signedPct(sv.weighted / price - 1)} vs price` : undefined,
+            value: money(weighted, c.currency),
+            sub: price && usesDcf ? `${signedPct(weighted / price - 1)} vs price` : undefined,
           },
         ]}
       />
@@ -457,6 +467,16 @@ function Ready() {
               </div>
             ))}
           </nav>
+          {tab === "model" && verdict.burn && (
+            <div className="mb-5">
+              <BurnPanel c={c} b={verdict.burn} price={price} />
+            </div>
+          )}
+          {!usesDcf && ["model", "scenarios", "sensitivity", "implied", "drivers"].includes(tab) && (
+            <p className="mb-4 text-[13px] text-muted">
+              The figures below run the margin-based DCF, which doesn&apos;t fit this company on its current inputs. Don&apos;t read them as a value.
+            </p>
+          )}
           {tab === "model" && <ModelTab v={v} a={liveA} currency={c.currency} lastFy={lastFy} />}
           {tab === "scenarios" && <ScenariosTab a={a} currency={c.currency} price={price} />}
           {tab === "sensitivity" && <SensitivityTab a={a} currency={c.currency} price={price} />}
@@ -469,10 +489,10 @@ function Ready() {
           {tab === "returns" && <ReturnsTab c={c} v={v} x={x} />}
           {tab === "macro" && (
             <MacroTab sector={c.sector}>
-              <StockTiming c={c} a={liveA} price={price} value={v.valuePerShare} />
+              <StockTiming c={c} a={liveA} price={price} value={x.value} />
             </MacroTab>
           )}
-          {tab === "story" && <StoryTab c={c} a={liveA} v={v} x={x} price={price} weighted={sv.weighted} />}
+          {tab === "story" && <StoryTab c={c} a={liveA} v={v} x={x} price={price} weighted={weighted} />}
           {tab === "brief" && <BriefTab c={c} a={liveA} price={price} />}
         </div>
       </div>

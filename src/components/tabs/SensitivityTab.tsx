@@ -13,7 +13,14 @@ const STEPS: Record<SensitivityKey, number> = {
   targetMargin: 0.02,
   exitMultiple: 2,
 };
-const fmt = (k: SensitivityKey, v: number) => (k === "exitMultiple" ? mult(v) : pct(v, k === "wacc" || k === "terminalGrowth" ? 1 : 0));
+const fmt = (k: SensitivityKey, v: number) => (k === "exitMultiple" ? mult(v) : pct(v, 1));
+
+/** Growth and margin move in steps of about half the company's own spread, so a thin margin isn't swung below zero. */
+function stepFor(k: SensitivityKey, a: Assumptions) {
+  const spread = k === "revenueGrowth" ? a.uncertainty?.growth : k === "targetMargin" ? a.uncertainty?.margin : undefined;
+  if (!spread) return STEPS[k];
+  return [0.002, 0.005, 0.01, 0.02, 0.03].find((s) => s >= spread / 2) ?? 0.05;
+}
 
 const presets = (rate: string): { row: SensitivityKey; col: SensitivityKey; title: string }[] => [
   { row: "wacc", col: "terminalGrowth", title: `${rate} × terminal growth` },
@@ -28,7 +35,7 @@ export function SensitivityTab({ a, currency, price }: { a: Assumptions; currenc
   const T = terms(a.approach);
   const label = (k: SensitivityKey) => (k === "wacc" ? T.rate : k === "exitMultiple" ? `Exit ${T.exitShort}` : SENSITIVITY_LABELS[k]);
   const model = p.col === "exitMultiple" ? { ...a, terminalMethod: "exitMultiple" as const } : a;
-  const g = sensitivityGrid(model, p.row, p.col, STEPS[p.row], STEPS[p.col], 7);
+  const g = sensitivityGrid(model, p.row, p.col, stepFor(p.row, a), stepFor(p.col, a), 7);
 
   const ref = price ?? g.values[3][3];
   const flat = g.values.flat().filter(Number.isFinite);

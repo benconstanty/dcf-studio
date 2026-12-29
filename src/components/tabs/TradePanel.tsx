@@ -7,7 +7,7 @@ import { Field } from "../Field";
 import { money, mult, pct } from "@/lib/format";
 import { useModel } from "@/lib/store";
 import { computeWacc } from "@/lib/dcf/engine";
-import { forwardView, setupChecks, suggestSize } from "@/lib/macro/trade";
+import { defaultForwardPe, forwardView, setupChecks, suggestSize } from "@/lib/macro/trade";
 import type { Assumptions, CompanyData } from "@/lib/dcf/types";
 import type { MacroSnapshot } from "@/lib/macro/regime";
 import type { TimingData } from "@/lib/macro/timing";
@@ -19,10 +19,10 @@ const CONVICTION = ["", "Starter", "Some", "Solid", "High", "Highest"];
 export function tradeDefaults(c: CompanyData, price: number | null, t: TimingData | null) {
   const next = c.street?.years.find((y) => y.label.startsWith("Next")) ?? c.street?.years.at(-1);
   const eps = next?.eps && next.eps > 0 ? next.eps : null;
-  const pe = eps && price ? Math.min(80, Math.max(5, price / eps)) : 20;
+  const { pe, basis } = defaultForwardPe(c.historicals, eps, price);
   const sma = t?.trend?.sma200 ?? null;
   const stop = price ? Math.max(sma != null && sma < price ? sma : 0, price * 0.85) : null;
-  return { eps, pe, stop };
+  return { eps, pe, basis, stop };
 }
 
 export function TradePanel({
@@ -83,7 +83,13 @@ export function TradePanel({
               max={80}
               step={0.5}
               defaultValue={d.pe}
-              hint="Starts at today's forward P/E. Ask what multiple fits the story 18 months from now."
+              hint={
+                d.basis === "history"
+                  ? "Starts at the stock's own median year-end P/E. Ask what multiple fits the story 18 months from now."
+                  : d.basis === "today"
+                    ? "Too few profitable years for a median, so this is today's forward P/E, which gives back today's price. Type your own."
+                    : "A placeholder. Ask what multiple fits the story 18 months from now."
+              }
             />
           </div>
           <div>
