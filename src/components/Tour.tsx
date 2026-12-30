@@ -1,9 +1,11 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, ArrowRight, GraduationCap, MousePointerClick, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, GraduationCap, MousePointerClick, Play, Sparkles, X } from "lucide-react";
 import { LESSONS, TOUR, WHATS_NEW, WHATS_NEW_VERSION, type Lesson } from "@/lib/learn";
 import { useUi } from "@/lib/store";
+import { tourVideoUrl } from "@/lib/tourVideos";
+import { TourVideo } from "./TourVideo";
 
 const SEEN_KEY = "dcf:tourSeen";
 const PAD = 6;
@@ -83,6 +85,9 @@ export function Tour() {
   const [cardH, setCardH] = useState(260);
   const [more, setMore] = useState(true);
   const step = STEPS[i];
+  const video = tourVideoUrl(step.video);
+  const [watching, setWatching] = useState(false);
+  const stopWatching = useCallback(() => setWatching(false), []);
   const last = i === STEPS.length - 1;
   const lesson: Lesson | undefined = step.lesson ? LESSONS[step.lesson] : undefined;
 
@@ -134,6 +139,7 @@ export function Tour() {
   }, [i, rect?.width, vw]);
 
   useEffect(() => {
+    if (watching) return; // the video player handles its own keys
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (el.closest("input, textarea, select")) return;
@@ -143,7 +149,7 @@ export function Tour() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [close, next, prev]);
+  }, [close, next, prev, watching]);
 
   useEffect(() => {
     card.current?.focus({ preventScroll: true });
@@ -232,6 +238,15 @@ export function Tour() {
         <h2 id="tour-title" className="text-[15px] font-bold leading-snug text-ink">
           {step.title}
         </h2>
+        {video && (
+          <button
+            onClick={() => setWatching(true)}
+            className="mt-2.5 inline-flex items-center gap-1.5 rounded-[3px] border border-brass px-3 py-1.5 text-[12.5px] font-semibold text-brass hover:bg-brass hover:text-[#111]"
+          >
+            <Play className="size-3.5" aria-hidden />
+            Watch the video
+          </button>
+        )}
         <p className="mt-2 text-[12.5px] leading-[1.65] text-muted">{step.body}</p>
         {(lesson?.think || lesson?.rule) && (
           <>
@@ -284,6 +299,7 @@ export function Tour() {
           </button>
         </div>
       </div>
+      {watching && video && <TourVideo src={video} title={step.title} onClose={stopWatching} />}
     </div>,
     document.body,
   );

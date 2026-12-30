@@ -550,6 +550,7 @@ export interface TourStep {
   title: string;
   body: string;
   tryIt?: string;
+  video?: string; // file name of the narrated video, see tourVideos.ts
 }
 
 /** The analyst's workflow, first input to last output. */
@@ -558,6 +559,7 @@ export const TOUR: TourStep[] = [
     title: "How a professional values a business",
     body:
       "A share is a claim on future cash. A DCF estimates that cash, year by year, and discounts it back at the return investors require. This tour follows the order an analyst works in: understand the business, set the drivers, price the risk, then test your answer against the market. Use the arrows or ← and → keys. The ⓘ marks stay on every input afterwards.",
+    video: "01-how-a-professional-values-a-business.mp4",
   },
   {
     target: "price",
@@ -565,6 +567,7 @@ export const TOUR: TourStep[] = [
     title: "Start with the price",
     body:
       "Before forecasting anything, note what the market is paying. By the end you'll know which beliefs that price contains, and whether you disagree with them.",
+    video: "02-start-with-the-price.mp4",
   },
   {
     target: "tab-history",
@@ -573,6 +576,7 @@ export const TOUR: TourStep[] = [
     title: "Study the history",
     body:
       "Read 10 years of growth, margins and returns on capital. Is growth steady or lumpy? Do margins swing with the cycle? Has ROIC stayed above roughly 9–10% (a typical cost of capital)? That persistence is the signature of a moat.",
+    video: "03-study-the-history.mp4",
   },
   {
     target: "revenueGrowth",
@@ -582,12 +586,14 @@ export const TOUR: TourStep[] = [
     body:
       "The first driver. The default blends recent years; your job is to judge whether that pace can last given the company's size and market.",
     tryIt: "Drag it 3 points lower and watch the intrinsic value at the top move.",
+    video: "04-revenue-growth.mp4",
   },
   {
     target: "highGrowthYears",
     lesson: "highGrowthYears",
     title: "How long growth lasts",
     body: "This is the competitive advantage period. After it, growth fades in a straight line to the terminal rate.",
+    video: "05-how-long-growth-lasts.mp4",
   },
   {
     target: "targetMargin",
@@ -596,12 +602,14 @@ export const TOUR: TourStep[] = [
     body:
       "Together with growth, the target margin usually drives most of the value. Anchor it to the company's history and its best peers.",
     tryIt: "Move it up 2 points. Notice it moves value more than most other inputs.",
+    video: "06-mature-profitability.mp4",
   },
   {
     target: "effectiveTaxRate",
     lesson: "marginalTaxRate",
     title: "Taxes",
     body: "Today's effective rate drifts to the full statutory rate by the end of the forecast, because tax breaks rarely last forever.",
+    video: "07-taxes.mp4",
   },
   {
     target: "salesToCapital",
@@ -610,6 +618,7 @@ export const TOUR: TourStep[] = [
     body:
       "Growth must be funded. Sales-to-capital decides how much: each extra dollar of revenue needs 1 ÷ this ratio in new investment. This is where return on capital enters the model.",
     tryIt: "Lower it and watch the reinvestment line in the projection get bigger.",
+    video: "08-the-cost-of-growth.mp4",
   },
   {
     target: "costOfCapital",
@@ -617,6 +626,7 @@ export const TOUR: TourStep[] = [
     title: "The hurdle rate",
     body:
       "WACC is built from the risk-free rate, the equity risk premium, beta and the cost of debt. Set it once, honestly, and don't tune it to hit a price.",
+    video: "09-the-hurdle-rate.mp4",
   },
   {
     target: "terminal",
@@ -624,6 +634,7 @@ export const TOUR: TourStep[] = [
     title: "The long run",
     body:
       "Terminal value captures everything after year 10. Two inputs: perpetual growth (at or below the risk-free rate) and the return on new capital. If that return equals WACC, growth adds no value: the moat has gone.",
+    video: "10-the-long-run.mp4",
   },
   {
     target: "bridgeInputs",
@@ -631,6 +642,7 @@ export const TOUR: TourStep[] = [
     title: "From the business to the shares",
     body:
       "Add cash, subtract debt and preferred stock, and divide by diluted shares. Check for anything else with a claim: pensions, options, stakes in other companies.",
+    video: "11-from-the-business-to-the-shares.mp4",
   },
   {
     target: "projection",
@@ -639,6 +651,7 @@ export const TOUR: TourStep[] = [
     title: "Read the projection",
     body:
       "Your assumptions become a 10-year story. Sanity-check the final year: is that revenue plausible for the market? Is the ROIC consistent with the history you studied?",
+    video: "12-read-the-projection.mp4",
   },
   {
     target: "bridge",
@@ -646,6 +659,7 @@ export const TOUR: TourStep[] = [
     lesson: "terminalShare",
     title: "Where the value comes from",
     body: "Discounted cash flows plus terminal value give enterprise value. If the terminal value is above 80%, your answer rests on the long run.",
+    video: "13-where-the-value-comes-from.mp4",
   },
   {
     target: "headline",
@@ -653,6 +667,7 @@ export const TOUR: TourStep[] = [
     title: "Value against price",
     body:
       "The base-case value next to the price gives your margin of safety. On the rail, price is the dark line and your estimates are in orange.",
+    video: "14-value-against-price.mp4",
   },
   {
     target: "scorecard",
@@ -660,6 +675,7 @@ export const TOUR: TourStep[] = [
     title: "The rapid read",
     body:
       "The scorecard asks the questions an analyst asks first: what return does the price offer, can you trust the numbers, can the company pay its debts, how is it priced against its history and the Street, and how often has anyone grown this fast. Each tile opens its tab.",
+    video: "15-the-rapid-read.mp4",
   },
   {
     target: "tab-scenarios",
@@ -669,6 +685,7 @@ export const TOUR: TourStep[] = [
     body:
       "Write each scenario as a story first, then shift the numbers. Weight them by probability. The weighted value is what an expected-value investor cares about.",
     tryIt: "Change the bear probability to 40% and watch the weighted value.",
+    video: "16-bear-base-bull.mp4",
   },
   {
     target: "tab-sensitivity",
@@ -676,6 +693,7 @@ export const TOUR: TourStep[] = [
     lesson: "sensitivity",
     title: "Stress-test it",
     body: "See how value moves when two inputs change together. Green cells are above today's price, red below.",
+    video: "17-stress-test-it.mp4",
   },
   {
     target: "implied",
@@ -684,6 +702,7 @@ export const TOUR: TourStep[] = [
     title: "What is the market assuming?",
     body:
       "The reverse DCF: what growth, margin or discount rate does today's price imply? If the implied growth is beyond anything the company has done, the market is very optimistic. If it is below history, you may have found an opportunity.",
+    video: "18-what-is-the-market-assuming.mp4",
   },
   {
     target: "tornado",
@@ -691,6 +710,7 @@ export const TOUR: TourStep[] = [
     lesson: "tornado",
     title: "Focus your research",
     body: "The longest bars are the assumptions that matter. Spend your time on those, and get comfortable with the range of outcomes on the right.",
+    video: "19-focus-your-research.mp4",
   },
   {
     target: "tab-drivers",
@@ -699,6 +719,7 @@ export const TOUR: TourStep[] = [
     title: "Rappaport's value drivers",
     body:
       "The same model read through Alfred Rappaport's seven value drivers. The threshold margin shows the margin growth needs to add value, and shareholder value added shows how much each forecast year contributes.",
+    video: "20-rappaports-value-drivers.mp4",
   },
   {
     target: "tab-brief",
@@ -707,11 +728,13 @@ export const TOUR: TourStep[] = [
     title: "Build the narrative",
     body:
       "Write your thesis in the notes, then copy the brief and paste it into Claude. Ask it to attack your weakest assumption and write the bear case. A good thesis survives that.",
+    video: "21-build-the-narrative.mp4",
   },
   {
     title: "You've built a DCF like an analyst",
     body:
       "Price first, business second, drivers third, risk fourth, then test against the market. The ⓘ marks next to every input stay on, and you can restart this tour from the top bar at any time.",
+    video: "22-youve-built-a-dcf-like-an-analyst.mp4",
   },
 ];
 
