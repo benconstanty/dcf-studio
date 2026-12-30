@@ -73,12 +73,14 @@ export const chartColors = {
 
 export const tooltipStyle = {
   contentStyle: {
-    background: "var(--surface)",
-    border: "1px solid var(--rule)",
+    background: "var(--sunk)",
+    border: "1px solid var(--faint)",
     borderRadius: 8,
     fontSize: 12,
     color: "var(--ink)",
   },
   labelStyle: { color: "var(--muted)" },
+  // Without this, Recharts uses the series colour, or black when bars are coloured per cell.
+  itemStyle: { color: "var(--ink)" },
   cursor: { fill: "var(--sunk)" },
 };
