@@ -83,6 +83,7 @@ const TAGS = {
     "StockholdersEquity",
     "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
     "ifrs-full:EquityAttributableToOwnersOfParent",
+    "ifrs-full:Equity",
   ],
   minority: ["MinorityInterest", "ifrs-full:NoncontrollingInterests"],
   // Quality, credit and capital allocation
@@ -121,6 +122,9 @@ const INSTANT = new Set<string>([
   "retainedEarnings", "ppe", "nol", "rsus", "options", "optionStrike",
 ]);
 
+/** Shareholders' equity without the partners' share. */
+const PARENT_EQUITY = ["StockholdersEquity", "ifrs-full:EquityAttributableToOwnersOfParent"];
+
 /** Units for concepts that aren't money. */
 const UNIT: Record<string, string> = { rsus: "shares", options: "shares", dilutedShares: "shares", optionStrike: "USD/shares" };
 
@@ -153,17 +157,20 @@ export function parseFacts(raw: Facts, years = 10): ParsedFacts {
   const { values: revenueByYear, growth: revenueGrowth } = consistentRevenue(facts, TAGS.revenue, currency);
   s.revenue = revenueByYear;
   for (const [end, tax] of s.incomeTax) if (!s.pretaxIncome.has(end) && s.netIncome.has(end)) s.pretaxIncome.set(end, s.netIncome.get(end)! + tax);
-  // Shareholders' equity without the partners' share, when only the combined total is tagged (AT&T).
-  const parentEquity = pick(facts, ["StockholdersEquity", "ifrs-full:EquityAttributableToOwnersOfParent"], "instant", currency);
+  // Shareholders' equity without the partners' share, when only the combined total is tagged (AT&T, Novo Nordisk).
+  const parentEquity = pick(facts, PARENT_EQUITY, "instant", currency);
   const parentOnly = (end: string, equity: number | null, minority: number | null, own: number | null) =>
     own ?? (equity != null && !parentEquity.has(end) ? equity - (minority ?? 0) : equity);
+  // McDonald's tags its average share counts in millions: "711" for 711 million shares.
+  const cover = Math.max(0, ...(facts.dei?.EntityCommonStockSharesOutstanding?.units?.shares ?? []).map((p) => p.val));
+  const inShares = (n: number) => (n > 0 && n < 100_000 && cover / n > 300 ? n * 1000 ** Math.round(Math.log10(cover / n) / 3) : n);
   const dilutedFacts = annualFacts(
     unitPoints(facts, "us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding", "shares") ??
       unitPoints(facts, "ifrs-full", "AdjustedWeightedAverageShares", "shares") ??
       [],
     "duration",
   );
-  const dilutedSeries = new Map([...dilutedFacts].map(([k, p]) => [k, p.val]));
+  const dilutedSeries = new Map([...dilutedFacts].map(([k, p]) => [k, inShares(p.val)]));
   /** Reads any tag in the annual reports, by balance-sheet date. */
   const annual = new Map<string, Map<string, number>>();
   const annualAt =
@@ -308,7 +315,7 @@ export function parseFacts(raw: Facts, years = 10): ParsedFacts {
           depreciation: flow("depreciation", lastFy.depreciation),
           capex: flow("capex", lastFy.capex),
           sbc: flow("sbc", lastFy.sbc),
-          equity: parentOnly(asOf, instantAt(pts("equity"), asOf), instantAt(pts("minority"), asOf), instantAt(allPoints(facts, TAGS.equity.filter((t) => !t.includes("Including")), currency), asOf)) ?? lastFy.equity,
+          equity: parentOnly(asOf, instantAt(pts("equity"), asOf), instantAt(pts("minority"), asOf), instantAt(allPoints(facts, PARENT_EQUITY, currency), asOf)) ?? lastFy.equity,
           minorityInterest: inst("minority", lastFy.minorityInterest),
         };
       }
@@ -325,7 +332,8 @@ export function parseFacts(raw: Facts, years = 10): ParsedFacts {
   const basicSeries = annualSeries(unitPoints(facts, "us-gaap", "WeightedAverageNumberOfSharesOutstandingBasic", "shares") ?? [], "duration");
   const fyEnd = lastFy?.periodEnd;
   const dil = fyEnd ? dilutedSeries.get(fyEnd) : undefined;
-  const basic = fyEnd ? basicSeries.get(fyEnd) : undefined;
+  const basicFiled = fyEnd ? basicSeries.get(fyEnd) : undefined;
+  const basic = basicFiled != null ? inShares(basicFiled) : undefined;
   const dilutive: DilutiveSecurities = {
     rsus: latest(s.rsus),
     options: latest(s.options),

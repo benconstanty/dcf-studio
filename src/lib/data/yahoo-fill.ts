@@ -137,10 +137,12 @@ export function fillFromYahoo(sec: HistoricalYear[], secTtm: TtmData | null, y: 
   // Both sources must describe the same company, in the same currency and units.
   if (!last || !match || ![near(match.netIncome, last.netIncome, 0.02), near(match.equity, last.equity, 0.02), near(match.pretaxIncome, last.pretaxIncome, 0.02)].some(Boolean)) return none;
 
+  // Lines filled in the latest year and in the trailing one: only the period in use is reported.
   const lines = new Set<string>();
+  const ttmLines = new Set<string>();
   // A bank has no operating income, and its debt is part of its business.
   const keys = (Object.keys(LABEL) as Fillable[]).filter((k) => !financial || !["operatingIncome", "totalDebt", "interestExpense", "capex", "rnd", "cash"].includes(k));
-  const fill = <T extends HistoricalYear>(s: T, from: HistoricalYear | undefined, note: boolean): T => {
+  const fill = <T extends HistoricalYear>(s: T, from: HistoricalYear | undefined, note: Set<string> | null): T => {
     if (!from) return s;
     const out = { ...s };
     for (const k of keys) {
@@ -149,11 +151,11 @@ export function fillFromYahoo(sec: HistoricalYear[], secTtm: TtmData | null, y: 
       const have = s[k];
       if (have != null && !incomplete(k, have, v, s, from, industry)) continue;
       out[k] = v;
-      if (note && v !== 0) lines.add(LABEL[k]);
+      if (note && v !== 0) note.add(LABEL[k]);
     }
     return out;
   };
-  const historicals = sec.map((h) => fill(h, annual.find((x) => samePeriod(x.periodEnd, h.periodEnd)), h === last));
+  const historicals = sec.map((h) => fill(h, annual.find((x) => samePeriod(x.periodEnd, h.periodEnd)), h === last ? lines : null));
 
   // Years the SEC feed doesn't have yet, when both sources define revenue the same way.
   const sameRevenue = near(match.revenue, last.revenue, 0.03);
@@ -212,9 +214,9 @@ export function fillFromYahoo(sec: HistoricalYear[], secTtm: TtmData | null, y: 
     const at = ttm;
     const flows = trailing.find((x) => samePeriod(x.periodEnd, at.flowsEnd ?? at.periodEnd));
     const sheet = quarters.find((x) => samePeriod(x.periodEnd, at.periodEnd));
-    if (flows || sheet) ttm = fill(at, { ...(flows ?? blank(at)), totalDebt: sheet?.totalDebt ?? null, leaseLiabilities: sheet?.leaseLiabilities ?? null, cash: sheet?.cash ?? null, minorityInterest: sheet?.minorityInterest ?? null }, true);
+    if (flows || sheet) ttm = fill(at, { ...(flows ?? blank(at)), totalDebt: sheet?.totalDebt ?? null, leaseLiabilities: sheet?.leaseLiabilities ?? null, cash: sheet?.cash ?? null, minorityInterest: sheet?.minorityInterest ?? null }, ttmLines);
   }
-  return { historicals, ttm, lines: [...lines], years, ttmFromYahoo };
+  return { historicals, ttm, lines: [...(ttm ? ttmLines : lines)], years, ttmFromYahoo };
 }
 
 const blank = (y: HistoricalYear): HistoricalYear => ({

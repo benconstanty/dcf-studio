@@ -62,6 +62,18 @@ describe("trailing year", () => {
 });
 
 describe("pieced-together lines", () => {
+  it("reads average share counts filed in millions (McDonald's)", () => {
+    const money = facts({ Revenues: [fy(2025, 27e9)] });
+    const shares = facts({ WeightedAverageNumberOfDilutedSharesOutstanding: [fy(2025, 717.2)], WeightedAverageNumberOfSharesOutstandingBasic: [fy(2025, 714.2)] }, "shares");
+    const cover = facts({ EntityCommonStockSharesOutstanding: [["2026-01-31", 710398642]] }, "shares", "dei");
+    const p = parseFacts({ ...cover, "us-gaap": { ...money["us-gaap"], ...shares["us-gaap"] } });
+    expect(p.historicals[0].dilutedShares).toBeCloseTo(717.2e6, 0);
+    expect(p.dilutive!.reportedDilution).toBeCloseTo(3e6, 0);
+  });
+  it("finds equity filed only as a total (Novo Nordisk)", () => {
+    const f = facts({ Revenue: [fy(2025, 309)], Equity: [["2025-12-31", 194]] }, "DKK", "ifrs-full");
+    expect(parseFacts(f).historicals[0].equity).toBe(194);
+  });
   it("adds US and foreign pre-tax profit (McDonald's)", () => {
     const f = facts({ Revenues: [fy(2025, 27)], IncomeLossFromContinuingOperationsBeforeIncomeTaxesDomestic: [fy(2025, 3)], IncomeLossFromContinuingOperationsBeforeIncomeTaxesForeign: [fy(2025, 8)] });
     expect(parseFacts(f).historicals[0].pretaxIncome).toBe(11);
@@ -73,6 +85,8 @@ describe("pieced-together lines", () => {
   });
   it("counts debt that is tagged twice once, and debt listed by kind", () => {
     expect(totalDebtAt(read({ LongTermDebtNoncurrent: 20345, LongTermDebtCurrent: 2959, ShortTermBorrowings: 2959 }))).toBe(23304);
+    // Walmart: the combined figure leaves out short-term borrowings.
+    expect(totalDebtAt(read({ DebtLongtermAndShorttermCombinedAmount: 45183, LongTermDebtNoncurrent: 41962, LongTermDebtCurrent: 3221, ShortTermBorrowings: 12277 }))).toBe(57460);
     expect(totalDebtAt(read({ DebtCurrent: 7199, DebtLongtermAndShorttermCombinedAmount: 129541 }))).toBe(129541);
     expect(totalDebtAt(read({ LongTermDebtNoncurrent: 10972, LongTermDebtCurrent: 1250, DebtCurrent: 1250, CommercialPaper: 2000 }))).toBe(12222);
     expect(totalDebtAt(read({ NotesPayable: 26450, LoansPayable: 2770, SecuredDebt: 37, CommercialPaper: 1500 }))).toBe(30757);
