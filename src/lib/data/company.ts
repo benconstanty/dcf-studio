@@ -1,17 +1,18 @@
 import "server-only";
-import type { CompanyData } from "@/lib/dcf/types";
+import type { CompanyData, HistoricalYear } from "@/lib/dcf/types";
 import { isFinancial } from "@/lib/dcf/defaults";
 import { fetchEdgar } from "./edgar";
-import { fetchMarket, fetchMonthlyCloses, fetchPeers, fetchRiskFree, fetchSplits, fetchStreet, fetchYahooFundamentals } from "./market";
+import { fetchMarket, fetchMonthlyCloses, fetchPeers, fetchRiskFree, fetchSplits, fetchStreet, fetchYahooStatements } from "./market";
 import { attachYearEndPrices, splitFactorSince } from "./enrich";
-import { reconcileShares, splitLabel } from "./shares";
+import { depositaryRatio, reconcileShares, splitLabel } from "./shares";
+import { fillFromYahoo, yahooYear } from "./yahoo-fill";
 
 export async function getCompany(ticker: string): Promise<CompanyData> {
   const t = ticker.trim().toUpperCase();
   const warnings: string[] = [];
   const sources: string[] = [];
 
-  const [edgar, market, rf, splitList, street, peers, closes] = await Promise.allSettled([
+  const [edgar, market, rf, splitList, street, peers, closes, yahoo] = await Promise.allSettled([
     fetchEdgar(t),
     fetchMarket(t),
     fetchRiskFree(),
@@ -19,6 +20,7 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
     fetchStreet(t),
     fetchPeers(t),
     fetchMonthlyCloses(t),
+    fetchYahooStatements(t),
   ]);
   const ok = <T,>(r: PromiseSettledResult<T>): T | null => (r.status === "fulfilled" ? r.value : null);
 
@@ -29,11 +31,13 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
   // Backup: Yahoo annual financials when SEC is unavailable or has no filings for this ticker.
   let historicals = e?.historicals ?? [];
   if (!historicals.length) {
-    try {
-      historicals = await fetchYahooFundamentals(t);
-    } catch {
-      historicals = [];
-    }
+    const usd = (ok(market)?.currency ?? "USD") === "USD";
+    historicals = (ok(yahoo)?.annual ?? [])
+      .map(yahooYear)
+      .filter((y): y is HistoricalYear => y != null && y.revenue != null && y.revenue > 0)
+      // US operating leases aren't debt here, and Yahoo doesn't tell them apart from finance leases.
+      .map((y) => (usd ? { ...y, leaseLiabilities: null } : y))
+      .sort((a, b) => (a.periodEnd < b.periodEnd ? -1 : 1));
     if (historicals.length) {
       sources.push("Yahoo Finance (annual financials)");
       warnings.push(
@@ -60,7 +64,7 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
   if (!e && !m) throw new Error(`Could not find ${t}. Check the ticker, or start a blank model.`);
 
   if (e && m?.currency && e.currency !== m.currency) {
-    warnings.push(`Financials are reported in ${e.currency} but the stock trades in ${m.currency}. The app shows the value in ${e.currency} and leaves out the comparison with the price. Type the price in ${e.currency} per ordinary share to compare.`);
+    warnings.push(`Financials are reported in ${e.currency} but the stock trades in ${m.currency}. The app shows the value in ${e.currency} and leaves out the comparison with the price. Type the price in ${e.currency} per share as it trades to compare.`);
   }
 
   // Put the share count on a post-split basis: data feeds trail splits by days (Yahoo) or a
@@ -84,13 +88,31 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
   }
   const lastSplit = splits.at(-1);
 
+  const financial = isFinancial({ sector: m?.sector, industry: m?.industry });
+  let ttm = e?.ttm ?? null;
+  const statements = ok(yahoo);
+  if (e?.historicals.length && statements) {
+    const f = fillFromYahoo(historicals, ttm, statements, financial);
+    ({ historicals, ttm } = f);
+    if (f.lines.length || f.years.length || f.ttmFromYahoo) sources.push("Yahoo Finance (gaps in the SEC data)");
+    if (f.lines.length) warnings.push(`The SEC data doesn't give a company total for ${new Intl.ListFormat("en").format(f.lines)}, so Yahoo Finance's figure is used.`);
+    if (f.years.length || f.ttmFromYahoo)
+      warnings.push(`The SEC's data feed is behind for this company, so ${[...f.years.map((y) => `fiscal ${y}`), ...(f.ttmFromYahoo ? ["the trailing twelve months"] : [])].join(" and ")} ${f.years.length + Number(f.ttmFromYahoo) > 1 ? "come" : "comes"} from Yahoo Finance.`);
+    if (!financial && f.lines.includes("debt") && /auto manufacturers|farm & heavy/i.test(m?.industry ?? ""))
+      warnings.push("The debt includes the company's lending arm, whose loans to customers cover most of it. Set debt to the industrial business alone before relying on the value.");
+  }
+  // Depositary shares can stand for several ordinary shares, or a part of one: count in the shares that trade.
+  const perAds = depositaryRatio(e?.foreign ?? false, historicals.findLast((y) => y.dilutedShares)?.dilutedShares ?? e?.sharesOutstanding ?? null, sh.shares);
+  if (perAds !== 1) historicals = historicals.map((y) => ({ ...y, dilutedShares: y.dilutedShares != null ? y.dilutedShares / perAds : y.dilutedShares }));
+  const sameCurrency = !e || !m?.currency || e.currency === m.currency;
+
   // Year-end prices and diluted share counts on today's split basis, for historical multiples.
-  historicals = attachYearEndPrices(historicals, ok(closes) ?? [], splits);
-  const ttm = e?.ttm ?? null;
-  if (ttm) sources.push(`SEC 10-Q (${ttm.label})`);
+  historicals = attachYearEndPrices(historicals, sameCurrency ? (ok(closes) ?? []) : [], splits);
+  // The trailing year reuses the last annual share count, so it needs the same adjustments.
+  if (ttm) ttm = { ...ttm, dilutedShares: historicals.at(-1)?.dilutedShares ?? null };
+  if (ttm) sources.push(`${ttm === e?.ttm || e?.ttm?.label === ttm.label ? "SEC 10-Q" : "Yahoo Finance"} (${ttm.label})`);
 
   const lastYear = historicals.at(-1);
-  const financial = isFinancial({ sector: m?.sector, industry: m?.industry });
   // Financials get an approach note in the workbench instead, since it depends on the toggle.
   if (!financial && lastYear && lastYear.operatingIncome == null && lastYear.pretaxIncome != null) {
     warnings.push("The filings don't report operating income, so margins start from pre-tax income. Check them against the income statement.");
@@ -100,7 +122,6 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
   if ((latest?.minorityInterest ?? 0) < 0) warnings.push("Minority interest is negative in the filings, so it is counted as zero rather than added to value.");
 
   // Yahoo's market cap can cover one share class; price × all shares can't.
-  const sameCurrency = !e || !m?.currency || e.currency === m.currency;
   const marketCap = sameCurrency && m?.price && sh.shares ? m.price * sh.shares : sameCurrency ? (m?.marketCap ?? null) : null;
 
   return {
@@ -123,7 +144,11 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
     ttm,
     street: ok(street),
     dilutive: e?.dilutive
-      ? { ...e.dilutive, reportedDilution: e.dilutive.reportedDilution != null ? e.dilutive.reportedDilution * splitFactorSince(splits, historicals.at(-1)?.dilutedSharesFiled ?? historicals.at(-1)?.periodEnd) : null }
+      ? { ...e.dilutive, reportedDilution: e.dilutive.reportedDilution != null ? (e.dilutive.reportedDilution / perAds) * splitFactorSince(splits, e.historicals.at(-1)?.dilutedSharesFiled ?? e.historicals.at(-1)?.periodEnd) : null,
+          rsus: e.dilutive.rsus != null ? e.dilutive.rsus / perAds : null,
+          options: e.dilutive.options != null ? e.dilutive.options / perAds : null,
+          optionStrike: sameCurrency && e.dilutive.optionStrike != null ? e.dilutive.optionStrike * perAds : null,
+        }
       : null,
     nolCarryforward: e?.nolCarryforward ?? null,
     peers: ok(peers) ?? [],

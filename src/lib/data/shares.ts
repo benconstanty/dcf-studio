@@ -95,3 +95,14 @@ export function splitLabel(s: Split): string {
   if (s.ratio >= 1) return `${+s.ratio.toFixed(2)}-for-1`;
   return `1-for-${+(1 / s.ratio).toFixed(2)}`;
 }
+
+/**
+ * Ordinary shares per depositary share: 8 for Alibaba, 5 for TSMC, 1 when the ordinary shares
+ * trade. Statements count ordinary shares while Yahoo counts the shares that trade.
+ */
+export function depositaryRatio(foreign: boolean, ordinary: number | null, traded: number | null): number {
+  if (!foreign || !ordinary || !traded || !(ordinary > 0) || !(traded > 0)) return 1;
+  const r = ordinary / traded;
+  if (r > 1.4) return Math.round(r * 2) / 2;
+  return r < 0.7 ? 1 / Math.round(1 / r) : 1;
+}

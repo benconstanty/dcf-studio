@@ -28,6 +28,27 @@ const cagr = (first: number, last: number, years: number) =>
 /** Years with revenue, oldest first. */
 export const withRevenue = (h: HistoricalYear[]) => h.filter((y) => y.revenue != null && y.revenue > 0);
 
+/**
+ * Growth on the year before, as restated in the same filing when we have it: after a spin-off the
+ * old total and the new one aren't the same company. Null when the years aren't consecutive.
+ */
+export function yearGrowth(y: HistoricalYear, prev: HistoricalYear | undefined): number | null {
+  if (!prev || !(Math.abs(Date.parse(y.periodEnd) - Date.parse(prev.periodEnd)) <= 400 * 86400_000)) return null;
+  if (ok(y.revenueGrowth)) return y.revenueGrowth;
+  return y.revenue && prev.revenue ? y.revenue / prev.revenue - 1 : null;
+}
+
+/** Past revenue on today's basis: the latest year, walked back by each year's like-for-like growth. */
+export function likeForLikeRevenue(h: HistoricalYear[]): number[] {
+  const out = h.map((y) => y.revenue!);
+  for (let i = h.length - 1; i > 0; i--) {
+    const g = yearGrowth(h[i], h[i - 1]);
+    if (g == null || g <= -1) break;
+    out[i - 1] = out[i] / (1 + g);
+  }
+  return out;
+}
+
 /** The latest reported period with revenue: trailing twelve months when the 10-Qs give one. */
 export function basePeriod(c: CompanyData): HistoricalYear | undefined {
   return c.ttm?.revenue && c.ttm.revenue > 0 ? c.ttm : withRevenue(c.historicals).at(-1);
@@ -87,7 +108,7 @@ export function trendGrowth(c: CompanyData): number | null {
   const h = withRevenue(c.historicals);
   const base = basePeriod(c);
   if (h.length < 5 || !base?.revenue) return null;
-  const y = h.map((x) => Math.log(x.revenue!));
+  const y = likeForLikeRevenue(h).map((x) => Math.log(x));
   const mid = (h.length - 1) / 2;
   const mean = y.reduce((s, v) => s + v, 0) / y.length;
   const slope = y.reduce((s, v, i) => s + (i - mid) * (v - mean), 0) / y.reduce((s, _, i) => s + (i - mid) ** 2, 0);
@@ -105,9 +126,10 @@ export interface GrowthOutlook {
 export function growthOutlook(c: CompanyData, cyclical: boolean): GrowthOutlook {
   const h = withRevenue(c.historicals);
   const n = h.length;
+  const rev = likeForLikeRevenue(h);
   const street = consensusGrowth(c);
   const trend = cyclical ? trendGrowth(c) : null;
-  const past = n >= 4 ? cagr(h[n - 4].revenue!, h[n - 1].revenue!, 3) : n >= 2 ? cagr(h[0].revenue!, h[n - 1].revenue!, n - 1) : NaN;
+  const past = n >= 4 ? cagr(rev[n - 4], rev[n - 1], 3) : n >= 2 ? cagr(rev[0], rev[n - 1], n - 1) : NaN;
 
   let raw = 0.05;
   let basis = "No revenue history or estimates: a 5% placeholder.";
@@ -140,7 +162,9 @@ export interface MarginOutlook {
 export function marginOutlook(c: CompanyData, approach: Approach): MarginOutlook {
   const h = withRevenue(c.historicals);
   const base = basePeriod(c);
-  const annual = h.map((y) => marginOf(y, approach)).filter(ok);
+  // Operating and pre-tax margins aren't comparable: when today's is an operating margin, use only years that have one.
+  const operating = approach === "firm" && ok(base?.operatingIncome) && h.filter((y) => ok(y.operatingIncome)).length >= 3;
+  const annual = h.filter((y) => !operating || ok(y.operatingIncome)).map((y) => marginOf(y, approach)).filter(ok);
   const latest = base ? marginOf(base, approach) : null;
   const all = c.ttm && base === c.ttm && latest != null ? [...annual, latest] : annual;
   if (!all.length) return { current: 0.1, target: 0.1, cyclical: false, basis: "No margin history: a 10% placeholder." };
@@ -163,7 +187,7 @@ export const DEFAULT_UNCERTAINTY: Uncertainty = { growth: 0.03, margin: 0.025 };
 
 export function uncertaintyOf(c: CompanyData, approach: Approach, targetMargin: number): Uncertainty {
   const h = withRevenue(c.historicals);
-  const growth = h.slice(1).map((y, i) => y.revenue! / h[i].revenue! - 1);
+  const growth = h.slice(1).map((y, i) => yearGrowth(y, h[i])).filter(ok);
   const margins = h.map((y) => marginOf(y, approach)).filter(ok);
   const moves = margins.slice(1).map((m, i) => m - margins[i]);
   // Good and bad years partly cancel, so a five-year average moves by the yearly swing ÷ √5.

@@ -3,6 +3,8 @@ export interface HistoricalYear {
   fiscalYear: number;
   periodEnd: string; // ISO date
   revenue: number | null;
+  /** Growth on the year before as restated in the same filing, so spin-offs and new definitions don't distort it. */
+  revenueGrowth?: number | null;
   operatingIncome: number | null; // EBIT (GAAP, SBC already expensed)
   pretaxIncome: number | null;
   incomeTax: number | null;
