@@ -95,3 +95,17 @@ export function splitLabel(s: Split): string {
   if (s.ratio >= 1) return `${+s.ratio.toFixed(2)}-for-1`;
   return `1-for-${+(1 / s.ratio).toFixed(2)}`;
 }
+
+const RATIOS = [1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 16, 20, 25, 30, 40, 50, 100, 200];
+/**
+ * Ordinary shares per depositary share: 8 for Alibaba, 5 for TSMC, 1 when the ordinary shares
+ * trade. Statements count ordinary shares while Yahoo counts the shares that trade.
+ */
+export function depositaryRatio(foreign: boolean, ordinary: number | null, traded: number | null): number {
+  if (!foreign || !ordinary || !traded || !(ordinary > 0) || !(traded > 0)) return 1;
+  const r = ordinary / traded;
+  if (r <= 1.4 && r >= 0.7) return 1;
+  // The two counts are taken months apart, so settle on the nearest ratio in use.
+  const nearest = (x: number) => RATIOS.reduce((a, b) => (off(b, x) < off(a, x) ? b : a));
+  return r > 1 ? nearest(r) : 1 / nearest(1 / r);
+}

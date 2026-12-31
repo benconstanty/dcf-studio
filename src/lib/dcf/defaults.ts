@@ -1,5 +1,5 @@
 import type { Approach, Assumptions, CompanyData, HistoricalYear } from "./types";
-import { growthOutlook, marginOutlook, median, uncertaintyOf } from "./profile";
+import { growthOutlook, marginOutlook, median, uncertaintyOf, yearGrowth } from "./profile";
 import { syntheticRating, treasuryStockShares } from "./quality";
 
 export const DEFAULT_ERP = 0.0462; // Damodaran implied ERP, trailing 12 months with adjusted payout, 1 December 2026.
@@ -34,7 +34,7 @@ export function historicalMetrics(h: HistoricalYear[]): HistoricalMetrics[] {
     return {
       fiscalYear: y.fiscalYear,
       revenue: rev,
-      growth: rev && prev?.revenue ? rev / prev.revenue - 1 : null,
+      growth: yearGrowth(y, prev),
       operatingMargin: rev && y.operatingIncome != null ? y.operatingIncome / rev : null,
       pretaxMargin: rev && y.pretaxIncome != null ? y.pretaxIncome / rev : null,
       taxRate: y.pretaxIncome && y.pretaxIncome > 0 && y.incomeTax != null ? y.incomeTax / y.pretaxIncome : null,
