@@ -100,7 +100,7 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
     if (filled.length) sources.push(`Yahoo Finance (${filled.join(", ")})`);
     // Only the lines that move the valuation deserve a warning.
     const key = f.lines.filter((l) => VALUE_LINES.has(l));
-    if (key.length) warnings.push(`The SEC data has no complete figure for ${new Intl.ListFormat("en").format(key)}, so Yahoo Finance's is used.`);
+    if (key.length) warnings.push(`The SEC data has no complete figure for ${new Intl.ListFormat("en").format(key)}, so Yahoo Finance's is used${f.behind ? ` (from its ${f.behind} quarter, the latest it has)` : ""}.`);
     if (f.years.length || f.ttmFromYahoo)
       warnings.push(`The SEC's data feed is behind for this company, so ${[...f.years.map((y) => `fiscal ${y}`), ...(f.ttmFromYahoo ? ["the trailing twelve months"] : [])].join(" and ")} ${f.years.length + Number(f.ttmFromYahoo) > 1 ? "come" : "comes"} from Yahoo Finance.`);
     // Ford's or Deere's debt is most of a year's revenue; Tesla's is not.

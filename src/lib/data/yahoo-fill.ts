@@ -100,6 +100,8 @@ export interface Filled {
   /** Fiscal years added from Yahoo. */
   years: number[];
   ttmFromYahoo: boolean;
+  /** Date of an older Yahoo quarter used for lines it doesn't have for the latest period yet. */
+  behind: string | null;
 }
 
 /** Whether our figure is clearly not the whole line, judged against Yahoo's total for it. */
@@ -132,10 +134,12 @@ function incomplete(k: Fillable, have: number, v: number, s: HistoricalYear, y: 
 export function fillFromYahoo(sec: HistoricalYear[], secTtm: TtmData | null, y: YahooStatements, financial: boolean, industry = ""): Filled {
   const annual = y.annual.map(yahooYear).filter((x) => x != null);
   const last = sec.at(-1);
-  const match = last && annual.find((x) => samePeriod(x.periodEnd, last.periodEnd));
-  const none: Filled = { historicals: sec, ttm: secTtm, lines: [], years: [], ttmFromYahoo: false };
+  // For some weeks after a 10-K, Yahoo only has the year before (Deere): check against that one.
+  const known = sec.slice(-2).findLast((h) => annual.some((x) => samePeriod(x.periodEnd, h.periodEnd)));
+  const match = known && annual.find((x) => samePeriod(x.periodEnd, known.periodEnd));
+  const none: Filled = { historicals: sec, ttm: secTtm, lines: [], years: [], ttmFromYahoo: false, behind: null };
   // Both sources must describe the same company, in the same currency and units.
-  if (!last || !match || ![near(match.netIncome, last.netIncome, 0.02), near(match.equity, last.equity, 0.02), near(match.pretaxIncome, last.pretaxIncome, 0.02)].some(Boolean)) return none;
+  if (!last || !known || !match || ![near(match.netIncome, known.netIncome, 0.02), near(match.equity, known.equity, 0.02), near(match.pretaxIncome, known.pretaxIncome, 0.02)].some(Boolean)) return none;
 
   // Lines filled in the latest year and in the trailing one: only the period in use is reported.
   const lines = new Set<string>();
@@ -158,7 +162,7 @@ export function fillFromYahoo(sec: HistoricalYear[], secTtm: TtmData | null, y: 
   const historicals = sec.map((h) => fill(h, annual.find((x) => samePeriod(x.periodEnd, h.periodEnd)), h === last ? lines : null));
 
   // Years the SEC feed doesn't have yet, when both sources define revenue the same way.
-  const sameRevenue = near(match.revenue, last.revenue, 0.03);
+  const sameRevenue = known === last && near(match.revenue, last.revenue, 0.03);
   const tail = (from: HistoricalYear, base: HistoricalYear, baseY: HistoricalYear): HistoricalYear => ({
     ...from,
     // Yahoo's cash leaves out long-term investments: keep the last known amount of them.
@@ -216,7 +220,31 @@ export function fillFromYahoo(sec: HistoricalYear[], secTtm: TtmData | null, y: 
     const sheet = quarters.find((x) => samePeriod(x.periodEnd, at.periodEnd));
     if (flows || sheet) ttm = fill(at, { ...(flows ?? blank(at)), totalDebt: sheet?.totalDebt ?? null, leaseLiabilities: sheet?.leaseLiabilities ?? null, cash: sheet?.cash ?? null, minorityInterest: sheet?.minorityInterest ?? null }, ttmLines);
   }
-  return { historicals, ttm, lines: [...(ttm ? ttmLines : lines)], years, ttmFromYahoo };
+  // Lines the SEC data gave only in part last year are still partial in a period Yahoo doesn't have
+  // yet, so its newest quarter stands in: three months old beats three quarters missing.
+  let behind: string | null = null;
+  const at = historicals[sec.indexOf(known)];
+  const partial = (["totalDebt", "cash", "minorityInterest", "depreciation", "capex"] as const).filter((k) => at[k] !== known[k]);
+  const catchUp = <T extends HistoricalYear>(s: T, note: Set<string>): T => {
+    const recent = (x: HistoricalYear) => Date.parse(s.periodEnd) - Date.parse(x.periodEnd) <= 200 * DAY && !samePeriod(x.periodEnd, s.periodEnd) && x.periodEnd < s.periodEnd;
+    const sheet = quarters.filter((q) => recent(q) && q.equity != null).sort((a, b) => (a.periodEnd < b.periodEnd ? -1 : 1)).at(-1);
+    const flows = trailing.filter(recent).at(-1);
+    const out = { ...s };
+    for (const k of partial) {
+      const flow = k === "depreciation" || k === "capex";
+      if ((flow ? trailing : quarters).some((x) => samePeriod(x.periodEnd, s.periodEnd))) continue;
+      const from = flow ? flows : sheet;
+      const v = from?.[k];
+      if (!from || v == null || (s[k] != null && !incomplete(k, s[k], v, s, from, industry))) continue;
+      out[k] = v;
+      note.add(LABEL[k]);
+      behind = from.periodEnd;
+    }
+    return out;
+  };
+  if (ttm && !ttmFromYahoo) ttm = catchUp(ttm, ttmLines);
+  else if (!ttm && known !== last) historicals[sec.length - 1] = catchUp(historicals[sec.length - 1], lines);
+  return { historicals, ttm, behind, lines: [...(ttm ? ttmLines : lines)], years, ttmFromYahoo };
 }
 
 const blank = (y: HistoricalYear): HistoricalYear => ({

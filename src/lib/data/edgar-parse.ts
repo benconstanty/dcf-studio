@@ -167,6 +167,8 @@ export function parseFacts(raw: Facts, years = 10): ParsedFacts {
   const dilutedFacts = annualFacts(
     unitPoints(facts, "us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding", "shares") ??
       unitPoints(facts, "ifrs-full", "AdjustedWeightedAverageShares", "shares") ??
+      // Exxon has no dilution to speak of and files the basic count alone.
+      unitPoints(facts, "us-gaap", "WeightedAverageNumberOfSharesOutstandingBasic", "shares") ??
       [],
     "duration",
   );

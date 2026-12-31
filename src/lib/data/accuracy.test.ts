@@ -70,6 +70,10 @@ describe("pieced-together lines", () => {
     expect(p.historicals[0].dilutedShares).toBeCloseTo(717.2e6, 0);
     expect(p.dilutive!.reportedDilution).toBeCloseTo(3e6, 0);
   });
+  it("uses the basic share count when it is the only one filed (Exxon)", () => {
+    const f = { "us-gaap": { ...facts({ Revenues: [fy(2025, 324)] })["us-gaap"], ...facts({ WeightedAverageNumberOfSharesOutstandingBasic: [fy(2025, 4305e6)] }, "shares")["us-gaap"] } };
+    expect(parseFacts(f).historicals[0].dilutedShares).toBe(4305e6);
+  });
   it("finds equity filed only as a total (Novo Nordisk)", () => {
     const f = facts({ Revenue: [fy(2025, 309)], Equity: [["2025-12-31", 194]] }, "DKK", "ifrs-full");
     expect(parseFacts(f).historicals[0].equity).toBe(194);
@@ -126,6 +130,13 @@ describe("gaps filled from Yahoo", () => {
     const f = fillFromYahoo(h, null, { annual: [row], trailing: [{ date: "2026-09-30", operatingRevenue: 1200, netIncome: 130 }], quarterly: [{ date: "2026-09-30", stockholdersEquity: 900, totalDebt: 1400, capitalLeaseObligations: 100 }] }, false);
     expect(f.ttmFromYahoo).toBe(true);
     expect(f.ttm).toMatchObject({ revenue: 1200, netIncome: 130, equity: 900, totalDebt: 1300, periodEnd: "2026-09-30" });
+  });
+  it("completes a new annual report from Yahoo's last quarter (Deere)", () => {
+    const next = { ...h[1], fiscalYear: h[1].fiscalYear + 1, periodEnd: "2026-12-31" };
+    const f = fillFromYahoo([...h, next], null, { ...none, quarterly: [{ date: "2026-09-30", stockholdersEquity: 900, totalDebt: 1400, capitalLeaseObligations: 100 }] }, false);
+    expect(f.historicals.at(-1)!.totalDebt).toBe(1300);
+    expect(f.behind).toBe("2026-09-30");
+    expect(f.lines).toContain("debt");
   });
   it("reads dates in seconds", () => {
     expect(rowDate({ date: 1767139200 })).toBe("2025-12-31");
