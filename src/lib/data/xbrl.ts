@@ -299,7 +299,6 @@ const DEBT_WITH_LEASES = ["LongTermDebtAndCapitalLeaseObligations", "LongTermDeb
  */
 export function totalDebtAt(read: Reader): number | null {
   const stated = read("DebtLongtermAndShorttermCombinedAmount");
-  if (stated != null) return stated;
   const noncurrent = firstOf(read, NONCURRENT_DEBT);
   const allLongTerm = read("LongTermDebt");
   const currentLtd = firstOf(read, CURRENT_LTD);
@@ -307,6 +306,11 @@ export function totalDebtAt(read: Reader): number | null {
   // Some issuers put the same current debt under both tags (IBM, ICE).
   const borrowings = short0 != null && currentLtd != null && Math.abs(short0 - currentLtd) <= 0.01 * currentLtd ? 0 : short0;
   const allCurrent = read("DebtCurrent");
+  if (stated != null) {
+    // Walmart's combined figure is long-term debt with its current portion, without other borrowings.
+    const longTermOnly = noncurrent != null && borrowings != null && Math.abs(stated - noncurrent - (currentLtd ?? 0)) <= 0.005 * stated;
+    return longTermOnly ? stated + borrowings : stated;
+  }
 
   if (noncurrent == null && allLongTerm == null) {
     const convertible = add(firstOf(read, CONVERTIBLE_NONCURRENT), firstOf(read, CONVERTIBLE_CURRENT)) ?? firstOf(read, CONVERTIBLE_TOTAL);

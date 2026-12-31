@@ -103,7 +103,9 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
     if (key.length) warnings.push(`The SEC data has no complete figure for ${new Intl.ListFormat("en").format(key)}, so Yahoo Finance's is used.`);
     if (f.years.length || f.ttmFromYahoo)
       warnings.push(`The SEC's data feed is behind for this company, so ${[...f.years.map((y) => `fiscal ${y}`), ...(f.ttmFromYahoo ? ["the trailing twelve months"] : [])].join(" and ")} ${f.years.length + Number(f.ttmFromYahoo) > 1 ? "come" : "comes"} from Yahoo Finance.`);
-    if (!financial && f.lines.includes("debt") && /auto manufacturers|farm & heavy/i.test(m?.industry ?? ""))
+    // Ford's or Deere's debt is most of a year's revenue; Tesla's is not.
+    const latest = ttm ?? historicals.at(-1);
+    if (!financial && (latest?.totalDebt ?? 0) > 0.35 * (latest?.revenue ?? Infinity) && /auto manufacturers|farm & heavy/i.test(m?.industry ?? ""))
       warnings.push("The debt includes the company's lending arm, whose loans to customers cover most of it. Set debt to the industrial business alone before relying on the value.");
   }
   // Depositary shares can stand for several ordinary shares, or a part of one: count in the shares that trade.
