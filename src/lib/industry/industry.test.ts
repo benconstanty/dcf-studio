@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { annualAggregates, chainCagr, compactFrame, companyFinancials, dayNum, fillFourthQuarters, matchedGrowth, mergeTags, quarterAggregates, quarterOfDay, shareShifts, shiftQuarter, type Fact, type Frame, type FrameSet } from "./frames";
+import { annualAggregates, chainCagr, compactFrame, companyFinancials, dayNum, fillFourthQuarters, LEGACY_TAG, matchedGrowth, mergeTags, quarterAggregates, quarterOfDay, shareShifts, shiftQuarter, type Fact, type Frame, type FrameSet } from "./frames";
 import { basketIndex, consensusGrowth, flowRatio, ntmFrom, rotationOf, saneBook, sensitivities, type Bar } from "./market";
-import { cagrOf, capitalCycle, fadePath, outlookFrom, valueAtGrowth } from "./outlook";
+import { cagrOf, capitalCycle, fadePath, impliedGrowth, outlookFrom, valueAtGrowth } from "./outlook";
 import { analyse, scale } from "./insights";
 import { industryBrief, parseAnswer } from "./claude";
 import { COST_OF_CAPITAL, findIndustry, INDUSTRIES, industryForYahoo, parseSymbols, YAHOO_INDUSTRIES } from "./universe";
@@ -224,5 +224,65 @@ describe("Yahoo figures that don't hold together", () => {
     const f = (n: number, v: number): Frame => new Map(Array.from({ length: n }, (_, i): [number, Fact] => [i, [i, v, 0, 90]]));
     const set: FrameSet = { revenue: { "2023Q4": f(2, 100), "2024Q1": f(10, 100), "2024Q4": f(2, 110), "2025Q1": f(10, 120) } };
     expect(quarterAggregates(set, ["2023Q4", "2024Q1", "2024Q4", "2025Q1"]).map((q) => q.quarter)).toEqual(["2025Q1"]);
+  });
+});
+
+describe("revenue tagged in more than one way", () => {
+  const d = (s: string) => dayNum(s);
+  const y = (cik: number, v: number, yr: number): Fact => [cik, v, d(`${yr}-01-01`), d(`${yr}-12-31`)];
+  const q = (cik: number, v: number, yr: number, n: number): Fact => [cik, v, d(`${yr}-${String(n * 3 - 2).padStart(2, "0")}-01`), d(`${yr}-${String(n * 3).padStart(2, "0")}-28`)];
+  // A bank that reports total revenue every year, and fee income (a subset) only from 2024.
+  const total = { "2023": 9643, "2024": 9900 };
+
+  it("compares a year with the one before on the same concept", () => {
+    // 2023 carries only the total; 2024 carries a better-ranked subset as well.
+    const was = mergeTags([[], [y(1, total["2023"], 2023)]]);
+    const now = mergeTags([[y(1, 1541, 2024)], [y(1, total["2024"], 2024)]]);
+    expect(now.get(1)![1]).toBe(1541);
+    const g = matchedGrowth(now, was);
+    expect(g.growth).toBeCloseTo(9900 / 9643 - 1);
+    expect(g.n).toBe(1);
+  });
+  it("leaves a company out when no concept is in both periods", () => {
+    const g = matchedGrowth(mergeTags([[y(1, 1541, 2024)], []]), mergeTags([[], [y(1, 9643, 2023)]]));
+    expect(g.n).toBe(0);
+    expect(g.coverage).toBe(0);
+  });
+  it("lets the sales tag retired in 2018 pair with its replacement", () => {
+    const g = matchedGrowth(mergeTags([[y(1, 110, 2018)]], undefined, [0]), mergeTags([[y(1, 100, 2017)]], undefined, [LEGACY_TAG]));
+    expect(g.growth).toBeCloseTo(0.1);
+  });
+  it("rebuilds a fourth quarter only from the year's own concept", () => {
+    const quarters = { "2025Q1": mergeTags([[], [q(1, 100, 2025, 1)]]), "2025Q2": mergeTags([[], [q(1, 100, 2025, 2)]]), "2025Q3": mergeTags([[], [q(1, 100, 2025, 3)]]), "2025Q4": mergeTags([]) };
+    // The year has a subset under the better tag and the total under the same tag as the quarters.
+    const filled = fillFourthQuarters(quarters, { "2025": mergeTags([[y(1, 50, 2025)], [y(1, 420, 2025)]]) });
+    expect(filled["2025Q4"].get(1)![1]).toBe(120);
+  });
+  it("adds four quarters and keeps a company's yearly history on one concept", () => {
+    const qs = ["2025Q1", "2025Q2", "2025Q3", "2025Q4", "2026Q1"];
+    const rev: FrameSet["revenue"] = Object.fromEntries(qs.map((k, i) => [k, mergeTags([i === 4 ? [q(1, 30, 2026, 1)] : [], [q(1, 100 + i * 10, Number(k.slice(0, 4)), Number(k[5]))]])]));
+    rev["2023"] = mergeTags([[], [y(1, 300, 2023)]]);
+    rev["2024"] = mergeTags([[y(1, 40, 2024)], [y(1, 350, 2024)]]);
+    rev["2025"] = mergeTags([[y(1, 45, 2025)], [y(1, 460, 2025)]]);
+    const c = companyFinancials({ revenue: rev }, [1], ["2023", "2024", "2025"], qs)[0];
+    // The newest quarter's best tag has no history, so the sum uses the concept all four quarters share.
+    expect(c.ttmRevenue).toBe(110 + 120 + 130 + 140);
+    expect(c.growth).toBeCloseTo(140 / 100 - 1);
+    expect(c.revenue).toEqual({ "2023": 300, "2024": 350, "2025": 460 });
+  });
+});
+
+describe("growth built into prices", () => {
+  it("gives no answer when growth lowers value", () => {
+    const row = (t: string, cik: number) => ({ ticker: t, name: t, cik, ev: 1000, netDebt: 0, marketCap: 1000 }) as never;
+    const fin = (cik: number, margin: number) => [cik, { cik, revenue: {}, ttmRevenue: 1000, ttmProfit: 1000 * margin, growth: null, accel: null, ttmEnd: null, equity: 2000, rdToSales: null, capexToSales: null }] as const;
+    const rows = [1, 2, 3, 4].map((c) => row(`T${c}`, c));
+    // A 6% margin on 0.5 of sales per dollar of capital earns about 2%, far below an 8% cost of capital.
+    expect(impliedGrowth(rows, new Map([1, 2, 3, 4].map((c) => fin(c, 0.06))), 0.08)).toBeNull();
+    expect(impliedGrowth(rows, new Map([1, 2, 3, 4].map((c) => fin(c, 0.4))), 0.08)?.growth).toBeGreaterThan(-0.1);
+  });
+  it("drops a consensus fall that reported growth contradicts", () => {
+    expect(consensusGrowth({ r0: 100, r1: 115, this: -0.3577, next: 0.15, reported: 0.808 }).growthThis).toBeNull();
+    expect(consensusGrowth({ r0: 100, r1: 90, this: -0.3, next: -0.1, reported: -0.25 }).growthThis).toBe(-0.3);
   });
 });
