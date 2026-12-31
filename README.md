@@ -18,6 +18,7 @@ Value any US-listed stock in minutes. Type a ticker and DCF Studio reads up to t
 - **Quality**: Piotroski F-score, Altman Z, Beneish M, accruals and cash conversion, and a Damodaran synthetic rating that sets the cost of debt.
 - **Returns & capital**: economic profit (reported and forecast), incremental ROIC, capital allocation, dilution, and ROIC with R&D capitalised.
 - **Story**: Mauboussin base rates for your growth, a market size check, moat and five forces, thesis and kill criteria, and a decision journal.
+- **Industries and macro** (`/industries`): the market regime, a rotation map and every industry ranked by leadership. Open one, any Yahoo industry or your own tickers for a health score, ranked findings, growth and outlook, money flow, market shares, profit pool, valuation, macro sensitivities and saved insights from Claude.
 - **What's new tour** walks through all of the above.
 - **Brief for Claude**: one click copies a structured markdown brief (history, assumptions, scenarios, implied expectations, your notes) to paste into Claude and build the investment narrative.
 - Models save automatically in your browser. No account, no database.
@@ -53,6 +54,10 @@ Open `/t/DEMO` for a fictional sample company that works offline.
 | Shares, beta, profile, analyst targets, dates | Yahoo Finance via `yahoo-finance2` | Unofficial; if it fails, type the price in. |
 | Risk-free rate | US 10-year Treasury yield (`^TNX`) | Falls back to 4.3%. |
 | Equity risk premium | Default 4.62% (Damodaran's implied ERP, 1 December 2026) | Edit in the app. |
+| Industry totals | SEC XBRL frames | One request returns a line for every filer in a period. Fourth quarters are the year minus the three reported quarters. The first load of the day takes up to a minute at the SEC's rate limit; after that it is cached. |
+| Industry members | Yahoo Finance screener, hand-picked lists for themes | `src/lib/industry/universe.ts` |
+| Economic series per industry | FRED | Needs `FRED_API_KEY` on Vercel (free). |
+| Cost of capital by industry | Damodaran, January 2026 | Update yearly in `universe.ts`. |
 
 ## Methodology notes
 
@@ -71,6 +76,7 @@ Open `/t/DEMO` for a fictional sample company that works offline.
 ```
 src/lib/dcf/        valuation engine (pure TypeScript, unit tested)
 src/lib/data/       SEC EDGAR + Yahoo Finance adapters (server only)
-src/app/api/        /api/company/[ticker], /api/search
+src/lib/industry/   industry totals, health score, findings, outlook, Claude brief (pure, unit tested)
+src/app/api/        /api/company/[ticker], /api/search, /api/industries, /api/industry/*
 src/components/     workbench UI, value rail, tabs
 ```
