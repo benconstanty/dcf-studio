@@ -1,6 +1,7 @@
 import "server-only";
 import type { CompanyData, HistoricalYear } from "@/lib/dcf/types";
 import { isFinancial } from "@/lib/dcf/defaults";
+import { hasLendingArm, regressBeta } from "@/lib/dcf/beta";
 import { fetchEdgar } from "./edgar";
 import { fetchMarket, fetchMonthlyCloses, fetchPeers, fetchRiskFree, fetchSplits, fetchStreet, fetchYahooStatements } from "./market";
 import { attachYearEndPrices, splitFactorSince } from "./enrich";
@@ -14,7 +15,7 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
   const warnings: string[] = [];
   const sources: string[] = [];
 
-  const [edgar, market, rf, splitList, street, peers, closes, yahoo] = await Promise.allSettled([
+  const [edgar, market, rf, splitList, street, peers, closes, yahoo, index] = await Promise.allSettled([
     fetchEdgar(t),
     fetchMarket(t),
     fetchRiskFree(),
@@ -23,6 +24,7 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
     fetchPeers(t),
     fetchMonthlyCloses(t),
     fetchYahooStatements(t),
+    fetchMonthlyCloses("^GSPC"),
   ]);
   const ok = <T,>(r: PromiseSettledResult<T>): T | null => (r.status === "fulfilled" ? r.value : null);
 
@@ -108,9 +110,7 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
     const newest = ttm?.periodEnd ?? historicals.at(-1)?.periodEnd;
     if (!e.foreign && newest && Date.now() - Date.parse(newest) > 200 * 86400_000)
       warnings.push(`The newest figures the SEC's data feed has for this company are to ${newest}. Later filings aren't in it yet.`);
-    // Ford's or Deere's debt is most of a year's revenue; Tesla's is not.
-    const latest = ttm ?? historicals.at(-1);
-    if (!financial && (latest?.totalDebt ?? 0) > 0.35 * (latest?.revenue ?? Infinity) && /auto manufacturers|farm & heavy/i.test(m?.industry ?? ""))
+    if (!financial && hasLendingArm({ industry: m?.industry, historicals, ttm }))
       warnings.push("The debt includes the company's lending arm, whose loans to customers cover most of it. Set debt to the industrial business alone before relying on the value.");
   }
   // Depositary shares can stand for several ordinary shares, or a part of one: count in the shares that trade.
@@ -149,6 +149,7 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
     sharesOutstanding: sh.shares,
     marketCap,
     beta: m?.beta ?? null,
+    betaHistory: regressBeta(ok(closes) ?? [], ok(index) ?? []),
     historicals,
     riskFreeRate: r,
     sources,

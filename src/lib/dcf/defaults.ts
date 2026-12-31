@@ -1,6 +1,9 @@
 import type { Approach, Assumptions, CompanyData, HistoricalYear } from "./types";
-import { growthOutlook, marginOutlook, median, uncertaintyOf, yearGrowth } from "./profile";
+import { betaEstimate } from "./beta";
+import { growthOutlook, isFinancial, marginOutlook, median, uncertaintyOf, yearGrowth } from "./profile";
 import { syntheticRating, treasuryStockShares } from "./quality";
+
+export { isFinancial };
 
 export const DEFAULT_ERP = 0.0462; // Damodaran implied ERP, trailing 12 months with adjusted payout, 1 December 2026.
 export const DEFAULT_RF = 0.043;
@@ -53,19 +56,6 @@ function roe(y: HistoricalYear, prev?: HistoricalYear) {
 }
 
 /**
- * Banks, brokers, insurers and similar lenders. Their debt and cash are raw material, not
- * financing, so an enterprise-value (FCFF) model gives nonsense; they get the equity approach.
- * Card networks and payment companies (Yahoo files them under "Credit Services") are left on
- * FCFF because they look like ordinary businesses. Matches Yahoo Finance industry names.
- */
-export function isFinancial(c: Pick<CompanyData, "sector" | "industry">): boolean {
-  const ind = (c.industry ?? "").toLowerCase();
-  if (!ind) return false;
-  if (/insurance.?brokers|financial data|stock exchanges/.test(ind)) return false;
-  return /^banks|capital markets|^insurance|mortgage finance|financial conglomerates|savings|thrift|reinsurance|broker.?dealer/.test(ind);
-}
-
-/**
  * Build a sensible starting model from reported data. Every number is editable afterwards.
  * `approach` defaults to "equity" for financials and "firm" for everything else.
  */
@@ -110,7 +100,7 @@ export function deriveAssumptions(c: CompanyData, approach: Approach = isFinanci
   const fixedCapitalShare = equityApproach ? undefined : deriveFixedCapitalShare(h, salesToCapital);
 
   const rf = c.riskFreeRate ?? DEFAULT_RF;
-  const beta = clamp(num(c.beta, 1), 0.4, 2.5);
+  const beta = betaEstimate(c).beta;
   const debt = num(last?.totalDebt) + num(last?.leaseLiabilities);
   const mcap = num(c.marketCap, NaN);
   const debtToCapital = Number.isFinite(mcap) && mcap + debt > 0 ? clamp(debt / (mcap + debt), 0, 0.7) : 0.15;

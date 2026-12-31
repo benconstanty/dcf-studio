@@ -76,6 +76,14 @@ export interface DilutiveSecurities {
   reportedDilution?: number | null;
 }
 
+/** A beta measured from monthly returns against the S&P 500. */
+export interface BetaHistory {
+  beta: number;
+  /** Standard error: how uncertain the measurement is. */
+  se: number;
+  months: number;
+}
+
 export interface CompanyData {
   ticker: string;
   name: string;
@@ -89,7 +97,10 @@ export interface CompanyData {
   priceCurrency?: string;
   sharesOutstanding: number | null;
   marketCap: number | null;
+  /** Yahoo's five-year monthly beta, as published. */
   beta: number | null;
+  /** The stock's beta over up to ten years, with its precision. Missing on data fetched before this existed. */
+  betaHistory?: BetaHistory | null;
   historicals: HistoricalYear[]; // oldest -> newest
   riskFreeRate: number | null; // decimal, e.g. 0.043
   sources: string[];

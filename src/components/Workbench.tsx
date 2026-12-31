@@ -292,7 +292,7 @@ function Ready() {
               ["PX", shownPrice != null ? `${shownPrice.toFixed(2)}${price == null && c.priceCurrency ? ` ${c.priceCurrency}` : ""}` : "–"],
               ["MCAP", big(price ? price * liveA.sharesOutstanding : c.marketCap, c.currency)],
               ["SHARES", big(liveA.sharesOutstanding)],
-              ["BETA", c.beta != null ? c.beta.toFixed(2) : "–"],
+              ["BETA", liveA.beta.toFixed(2)],
               ["UST10Y", pct(c.riskFreeRate, 2)],
               ["HIST", `${c.historicals.length}Y${c.ttm ? (c.ttm.label.startsWith("TTM") ? " + TTM" : " + 10-Q") : ""}`],
             ].map(([k, val]) => (

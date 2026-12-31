@@ -156,7 +156,8 @@ export const LESSONS = {
     title: "Beta",
     what: "How much the stock moves with the market. 1 means in line; above 1 means more volatile.",
     think:
-      "Regression betas are noisy. Many analysts use an industry average beta instead of the company's own, because it's more stable.",
+      "One stock's price history is a noisy guide: Exxon's five-year beta was 0.19 in December 2026, as if oil carried almost no risk. New models start from the industry's average, adjusted for the company's debt, and blend in the stock's own ten-year beta. The more precisely that is measured, the more it counts. The result then moves a quarter of the way to 1, because betas tend to drift there.",
+    rule: "0.5–0.8 for utilities and food, about 1 for a typical company, 1.3 and up for chips, software and young companies.",
   },
   preTaxCostOfDebt: {
     title: "Pre-tax cost of debt",
