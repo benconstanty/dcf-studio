@@ -131,6 +131,13 @@ describe("gaps filled from Yahoo", () => {
     expect(f.ttmFromYahoo).toBe(true);
     expect(f.ttm).toMatchObject({ revenue: 1200, netIncome: 130, equity: 900, totalDebt: 1300, periodEnd: "2026-09-30" });
   });
+  it("completes a new annual report from Yahoo's last quarter (Deere)", () => {
+    const next = { ...h[1], fiscalYear: h[1].fiscalYear + 1, periodEnd: "2026-12-31" };
+    const f = fillFromYahoo([...h, next], null, { ...none, quarterly: [{ date: "2026-09-30", stockholdersEquity: 900, totalDebt: 1400, capitalLeaseObligations: 100 }] }, false);
+    expect(f.historicals.at(-1)!.totalDebt).toBe(1300);
+    expect(f.behind).toBe("2026-09-30");
+    expect(f.lines).toContain("debt");
+  });
   it("reads dates in seconds", () => {
     expect(rowDate({ date: 1767139200 })).toBe("2025-12-31");
   });
