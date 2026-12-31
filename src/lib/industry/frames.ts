@@ -2,8 +2,11 @@
  * Turns SEC XBRL "frames" (one concept, one period, every filer) into industry totals.
  * Pure functions: the network lives in lib/data/frames.ts.
  */
-/** [cik, value, start day, end day]; days since 1970. Balance-sheet facts have start = end. */
-export type Fact = [number, number, number, number];
+/**
+ * [cik, value, start day, end day, concept]; days since 1970. Balance-sheet facts have start = end.
+ * The concept is the rank of the XBRL tag the value came from, so two periods are only compared like for like.
+ */
+export type Fact = [number, number, number, number, number?];
 export type Frame = Map<number, Fact>;
 /** metric → period ("2025" or "2025Q3") → facts by company. */
 export type FrameSet = Record<string, Record<string, Frame>>;
@@ -21,11 +24,53 @@ export function compactFrame(j: RawFrame): Fact[] {
   });
 }
 
-/** First tag in the list wins per company, so a renamed concept still fills the gap. */
-export function mergeTags(frames: Fact[][], only?: Set<number>): Frame {
+/** A sales tag retired in 2018. It is the only concept allowed to pair with a different one across periods. */
+export const LEGACY_TAG = 99;
+/** Every concept a company reported for the period, best first. The frame itself holds only the best. */
+const ALTS = new WeakMap<Frame, Map<number, Fact[]>>();
+export const versions = (f: Frame | undefined, cik: number): Fact[] => {
+  if (!f) return [];
+  const one = f.get(cik);
+  return ALTS.get(f)?.get(cik) ?? (one ? [one] : []);
+};
+const withTag = (f: Frame | undefined, cik: number, tag: number | undefined) => versions(f, cik).find((x) => x[4] === tag);
+
+/**
+ * First tag in the list wins per company, so a renamed concept still fills the gap. `ids` ranks the tags
+ * when the list isn't the same for every period.
+ */
+export function mergeTags(frames: Fact[][], only?: Set<number>, ids?: number[]): Frame {
   const out: Frame = new Map();
-  for (const f of frames) for (const x of f) if ((!only || only.has(x[0])) && !out.has(x[0])) out.set(x[0], x);
+  const alts = new Map<number, Fact[]>();
+  frames.forEach((f, i) => {
+    const id = ids?.[i] ?? i;
+    for (const x of f) {
+      if (only && !only.has(x[0])) continue;
+      const t: Fact = [x[0], x[1], x[2], x[3], id];
+      const seen = alts.get(x[0]);
+      if (!seen) {
+        alts.set(x[0], [t]);
+        out.set(x[0], t);
+      } else if (!seen.some((y) => y[4] === id)) seen.push(t);
+    }
+  });
+  ALTS.set(out, alts);
   return out;
+}
+
+/**
+ * The same concept in both periods. Companies tag "revenue" in several ways (total, contracts only, net of
+ * interest), and which tags a filing carries changes from one period to the next.
+ */
+export function samePair(now: Frame | undefined, was: Frame | undefined, cik: number): [Fact, Fact] | null {
+  const a = versions(now, cik);
+  const b = versions(was, cik);
+  for (const x of a) {
+    const y = b.find((f) => f[4] === x[4]);
+    if (y) return [x, y];
+  }
+  const legacy = b.find((f) => f[4] === LEGACY_TAG);
+  return legacy && a[0] ? [a[0], legacy] : null;
 }
 
 /** "2026Q1" shifted by n quarters. */
@@ -43,26 +88,38 @@ export function quarterOfDay(day: number): string {
  * year minus the three reported quarters, when exactly three sit inside that year.
  */
 export function fillFourthQuarters(quarters: Record<string, Frame>, annual: Record<string, Frame>): Record<string, Frame> {
-  const out: Record<string, Frame> = Object.fromEntries(Object.entries(quarters).map(([k, v]) => [k, new Map(v)]));
+  const out: Record<string, Frame> = {};
+  for (const [k, v] of Object.entries(quarters)) {
+    const copy: Frame = new Map(v);
+    ALTS.set(copy, new Map([...v.keys()].map((cik) => [cik, [...versions(v, cik)]])));
+    out[k] = copy;
+  }
   const byCik = new Map<number, Fact[]>();
-  for (const f of Object.values(quarters)) for (const x of f.values()) byCik.set(x[0], [...(byCik.get(x[0]) ?? []), x]);
+  for (const f of Object.values(quarters)) for (const cik of f.keys()) byCik.set(cik, [...(byCik.get(cik) ?? []), ...versions(f, cik)]);
   for (const year of Object.values(annual))
-    for (const [cik, a] of year) {
-      const inside = (byCik.get(cik) ?? []).filter((q) => q[2] >= a[2] - 10 && q[3] <= a[3] + 10).sort((x, y) => x[2] - y[2]);
-      if (inside.length !== 3) continue;
-      // Walk the year to find the uncovered stretch.
-      let from = a[2];
-      let gap: [number, number] | null = null;
-      for (const q of inside) {
-        if (q[2] - from > 45) gap = [from, q[2] - 1];
-        from = q[3] + 1;
+    for (const cik of year.keys())
+      for (const a of versions(year, cik)) {
+        // The year and its quarters must be the same concept, or the difference is meaningless.
+        const inside = (byCik.get(cik) ?? []).filter((q) => q[4] === a[4] && q[2] >= a[2] - 10 && q[3] <= a[3] + 10).sort((x, y) => x[2] - y[2]);
+        if (inside.length !== 3) continue;
+        // Walk the year to find the uncovered stretch.
+        let from = a[2];
+        let gap: [number, number] | null = null;
+        for (const q of inside) {
+          if (q[2] - from > 45) gap = [from, q[2] - 1];
+          from = q[3] + 1;
+        }
+        if (a[3] - from > 45) gap = [from, a[3]];
+        if (!gap || gap[1] - gap[0] > 125) continue;
+        const frame = out[quarterOfDay(Math.round((gap[0] + gap[1]) / 2))];
+        if (!frame) continue;
+        const alts = ALTS.get(frame)!;
+        const have = alts.get(cik) ?? [];
+        if (have.some((x) => x[4] === a[4])) continue;
+        const all = [...have, [cik, a[1] - inside.reduce((t, q) => t + q[1], 0), gap[0], gap[1], a[4]] as Fact].sort((x, y) => (x[4] ?? 0) - (y[4] ?? 0));
+        alts.set(cik, all);
+        frame.set(cik, all[0]);
       }
-      if (a[3] - from > 45) gap = [from, a[3]];
-      if (!gap || gap[1] - gap[0] > 125) continue;
-      const key = quarterOfDay(Math.round((gap[0] + gap[1]) / 2));
-      if (!out[key]) continue;
-      if (!out[key].has(cik)) out[key].set(cik, [cik, a[1] - inside.reduce((s, q) => s + q[1], 0), gap[0], gap[1]]);
-    }
   return out;
 }
 
@@ -87,17 +144,21 @@ export function matchedGrowth(now: Frame | undefined, was: Frame | undefined): M
   let n = 0;
   let up = 0;
   let all = 0;
+  let covered = 0;
   for (const [cik, f] of was) {
     if (f[1] <= 0) continue;
     all += f[1];
-    const x = now.get(cik);
-    if (!x || x[1] <= 0 || broken(x[1], f[1])) continue;
+    const pair = samePair(now, was, cik);
+    if (!pair) continue;
+    const [x, y] = pair;
+    if (x[1] <= 0 || y[1] <= 0 || broken(x[1], y[1])) continue;
     a += x[1];
-    b += f[1];
+    b += y[1];
+    covered += f[1];
     n++;
-    if (x[1] > f[1]) up++;
+    if (x[1] > y[1]) up++;
   }
-  return { growth: b ? a / b - 1 : null, n, growing: n ? up / n : null, coverage: all ? b / all : 0 };
+  return { growth: b ? a / b - 1 : null, n, growing: n ? up / n : null, coverage: all ? covered / all : 0 };
 }
 
 /** Sum of a metric over companies that also report revenue, divided by that revenue. */
@@ -256,29 +317,42 @@ export interface CompanyFin {
 
 export function companyFinancials(set: FrameSet, ciks: number[], years: string[], quarters: string[], profit: "operatingIncome" | "netIncome" = "operatingIncome"): CompanyFin[] {
   const newestFirst = [...quarters].reverse();
+  const rev = set.revenue ?? {};
   return ciks.flatMap((cik) => {
+    // One concept for the whole history: the one the recent years report most, so shares compare like with like.
+    const count = new Map<number | undefined, number>();
+    years.forEach((y, i) => {
+      for (const f of versions(rev[y], cik)) if (f[4] !== LEGACY_TAG) count.set(f[4], (count.get(f[4]) ?? 0) + (i >= years.length - 7 ? 100 : 1));
+    });
+    const tag = [...count].sort((a, b) => b[1] - a[1] || (a[0] ?? 0) - (b[0] ?? 0))[0]?.[0];
     const revenue: Record<string, number> = {};
     for (const y of years) {
-      const v = val(set, "revenue", y, cik);
-      if (v != null) revenue[y] = v;
+      const v = (count.size ? withTag(rev[y], cik, tag) : undefined) ?? withTag(rev[y], cik, LEGACY_TAG);
+      if (v) revenue[y] = v[1];
     }
-    const lastQ = newestFirst.find((q) => val(set, "revenue", q, cik) != null);
+    const lastQ = newestFirst.find((q) => rev[q]?.has(cik));
     const lastY = [...years].reverse().find((y) => revenue[y] != null);
     if (!lastQ && !lastY) return [];
     const four = lastQ ? [0, 1, 2, 3].map((k) => shiftQuarter(lastQ, -k)) : [];
+    // Four quarters of the same concept, trying the best first.
+    const ttm = lastQ
+      ? versions(rev[lastQ], cik).reduce<number | null>((got, f) => {
+          if (got != null) return got;
+          const xs = four.map((q) => withTag(rev[q], cik, f[4]));
+          return xs.every((x) => x) ? xs.reduce((a, x) => a + x![1], 0) : null;
+        }, null)
+      : null;
     const add = (m: string) => {
       const xs = four.map((q) => val(set, m, q, cik));
       return four.length && xs.every((x) => x != null) ? xs.reduce<number>((a, x) => a + x!, 0) : null;
     };
-    const ttm = add("revenue");
     const yoy = (q: string) => {
-      const a = val(set, "revenue", q, cik);
-      const b = val(set, "revenue", shiftQuarter(q, -4), cik);
-      return a != null && b != null && b > 0 ? a / b - 1 : null;
+      const pair = samePair(rev[q], rev[shiftQuarter(q, -4)], cik);
+      return pair && pair[1][1] > 0 ? pair[0][1] / pair[1][1] - 1 : null;
     };
     const g0 = lastQ ? yoy(lastQ) : null;
     const g1 = lastQ ? yoy(shiftQuarter(lastQ, -1)) : null;
-    const end = lastQ ? set.revenue[lastQ].get(cik)![3] : null;
+    const end = lastQ ? rev[lastQ].get(cik)![3] : null;
     const eqQ = newestFirst.find((q) => val(set, "equity", q, cik) != null);
     const ratioY = (m: string) => {
       const y = [...years].reverse().find((k) => val(set, m, k, cik) != null && revenue[k] > 0);

@@ -5,7 +5,7 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 export const dynamic = "force-dynamic";
 
-/** Every industry's price leadership, rotation and money flow, read through its ETF. */
+/** Every industry's price leadership, rotation and money flow, read through its ETF or its largest companies. */
 export async function GET() {
   try {
     const o = await fetchOverview();

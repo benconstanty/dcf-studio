@@ -22,6 +22,8 @@ export interface IndustryDef {
   core: string[];
   /** The ETF used for price leadership and rotation. */
   etf: string;
+  /** The ETF is too broad to stand for this industry, so the overview measures its ten largest companies instead. */
+  basket?: boolean;
   /** Row in Damodaran's industry table (January 2026). */
   damodaran: string;
   /** Banks, insurers and REITs: operating margin, capex and EV multiples don't apply. */
@@ -53,7 +55,7 @@ export const INDUSTRIES: IndustryDef[] = [
     drivers: [d("IPG3344S", "US chip and component output", "yoy", 1), d("A34SNO", "Computer and electronics orders", "yoy", 1), d("PCU334413334413", "Chip producer prices", "yoy", 1), CORE_CAPEX, d("TLMFGCONS", "Factory construction spending", "yoy", 0)],
   },
   {
-    id: "saas", name: "SaaS", group: "Technology", yahoo: [], etf: "IGV", damodaran: "Software (System & Application)", matureMargin: 0.25, signals: ["rpo", "deferred"],
+    id: "saas", name: "SaaS", group: "Technology", yahoo: [], etf: "IGV", basket: true, damodaran: "Software (System & Application)", matureMargin: 0.25, signals: ["rpo", "deferred"],
     core: t("CRM NOW ADBE INTU WDAY SNOW DDOG TEAM HUBS VEEV MDB NET SHOP TOST DOCU ZM OKTA TWLO GTLB BILL PCTY PAYC PCOR MNDY ESTC CFLT DT BOX DBX FRSH ASAN BRZE KVYO TTAN IOT GWRE MANH APPF QTWO NCNO WK FIVN RNG BL SPSC AGYS ALKT INTA CWAN APPN DOCN BIGC SPT PEGA PD YEXT AMPL FROG PATH U AI WIX PLTR"),
     drivers: [SOFTWARE_SPEND, TECH_JOBS, CORE_CAPEX, Y10],
     note: "Hand-picked subscription software companies: Yahoo has no SaaS category.",
@@ -70,7 +72,7 @@ export const INDUSTRIES: IndustryDef[] = [
     drivers: [SOFTWARE_SPEND, TECH_JOBS, CORE_CAPEX, Y10],
   },
   {
-    id: "ai-infrastructure", name: "AI infrastructure", group: "Technology", yahoo: [], etf: "SMH", damodaran: "Semiconductor", signals: ["inventory", "rpo"],
+    id: "ai-infrastructure", name: "AI infrastructure", group: "Technology", yahoo: [], etf: "SMH", basket: true, damodaran: "Semiconductor", signals: ["inventory", "rpo"],
     core: t("NVDA AVGO TSM AMD MU MRVL ARM ANET VRT DELL SMCI HPE CRWV NBIS ORCL ALAB CRDO COHR LITE CIEN CLS FN GLW ETN GEV PWR DLR EQIX STX WDC SNDK PSTG NTAP IREN"),
     drivers: [d("A34SNO", "Computer and electronics orders", "yoy", 1), d("A679RC1Q027SBEA", "Business spending on tech equipment and software", "yoy", 1), d("IPG3344S", "US chip and component output", "yoy", 1), d("APU000072610", "US electricity price", "yoy", -1)],
     note: "Hand-picked across chips, servers, networking, power and data centres.",
@@ -81,12 +83,12 @@ export const INDUSTRIES: IndustryDef[] = [
     drivers: [d("ECOMSA", "US online retail sales", "yoy", 1), RETAIL_SALES, SENTIMENT, Y10],
   },
   {
-    id: "it-services", name: "IT services", group: "Technology", yahoo: ["Information Technology Services"], etf: "XLK", damodaran: "Computer Services", signals: ["rpo"],
+    id: "it-services", name: "IT services", group: "Technology", yahoo: ["Information Technology Services"], etf: "XLK", basket: true, damodaran: "Computer Services", signals: ["rpo"],
     core: t("IBM ACN INFY FI FIS CTSH IT BR LDOS CDW EPAM GLOB DXC KD JKHY SAIC CACI G WIT UIS ASGN"),
     drivers: [TECH_JOBS, SOFTWARE_SPEND, CORE_CAPEX],
   },
   {
-    id: "hardware", name: "Computer hardware", group: "Technology", yahoo: ["Computer Hardware", "Consumer Electronics"], etf: "XLK", damodaran: "Computers/Peripherals", signals: ["inventory"],
+    id: "hardware", name: "Computer hardware", group: "Technology", yahoo: ["Computer Hardware", "Consumer Electronics"], etf: "XLK", basket: true, damodaran: "Computers/Peripherals", signals: ["inventory"],
     core: t("AAPL DELL ANET HPQ SMCI WDC STX NTAP PSTG LOGI SONY SNDK GRMN SONO IONQ RGTI QBTS CRSR"),
     drivers: [d("A34SNO", "Computer and electronics orders", "yoy", 1), CORE_CAPEX, RETAIL_SALES],
   },
@@ -97,7 +99,7 @@ export const INDUSTRIES: IndustryDef[] = [
     drivers: [d("WPS3721", "Wireless service prices", "yoy", 1), Y10, d("PCE", "Consumer spending", "yoy", 1)],
   },
   {
-    id: "media", name: "Media and entertainment", group: "Communication", yahoo: ["Entertainment", "Broadcasting", "Publishing"], etf: "XLC", damodaran: "Entertainment",
+    id: "media", name: "Media and entertainment", group: "Communication", yahoo: ["Entertainment", "Broadcasting", "Publishing"], etf: "XLC", basket: true, damodaran: "Entertainment",
     core: t("NFLX DIS WBD LYV FOXA PSKY WMG TKO ROKU NWSA NYT SIRI NXST AMC IMAX CNK MSGS MSGE"),
     drivers: [d("PCE", "Consumer spending", "yoy", 1), SENTIMENT],
   },
@@ -162,7 +164,7 @@ export const INDUSTRIES: IndustryDef[] = [
     drivers: [RETAIL_SALES, SENTIMENT, d("PSAVERT", "Household saving rate", "pct", 0), d("CPIAUCSL", "Consumer prices", "yoy", -1)],
   },
   {
-    id: "restaurants", name: "Restaurants", group: "Consumer", yahoo: ["Restaurants"], etf: "PEJ", damodaran: "Restaurant/Dining",
+    id: "restaurants", name: "Restaurants", group: "Consumer", yahoo: ["Restaurants"], etf: "PEJ", basket: true, damodaran: "Restaurant/Dining",
     core: t("MCD SBUX CMG YUM DRI QSR YUMC DPZ TXRH WING CAVA EAT SHAK WEN CAKE ARCO BROS PZZA JACK"),
     drivers: [d("RSFSDP", "Restaurant and bar sales", "yoy", 1), d("CUSR0000SEFV", "Restaurant prices", "yoy", 0), SENTIMENT],
   },
@@ -198,7 +200,7 @@ export const INDUSTRIES: IndustryDef[] = [
     drivers: [d("ADEFNO", "Defence capital goods orders", "yoy", 1), d("IPG3364T9S", "Aerospace output", "yoy", 1), d("AIRRPMTSID11", "Airline passenger miles", "yoy", 1)],
   },
   {
-    id: "machinery", name: "Machinery and equipment", group: "Industrials", yahoo: ["Specialty Industrial Machinery", "Farm & Heavy Construction Machinery"], etf: "XLI", damodaran: "Machinery", signals: ["inventory", "rpo"],
+    id: "machinery", name: "Machinery and equipment", group: "Industrials", yahoo: ["Specialty Industrial Machinery", "Farm & Heavy Construction Machinery"], etf: "XLI", basket: true, damodaran: "Machinery", signals: ["inventory", "rpo"],
     core: t("CAT DE GEV ETN PH ITW EMR CMI PCAR ROK AME IR OTIS DOV XYL IEX NDSN GGG LECO CNH AGCO OSK TEX PNR FLS MIDD"),
     drivers: [CORE_CAPEX, d("INDPRO", "Industrial production", "yoy", 1), d("TLMFGCONS", "Factory construction spending", "yoy", 1)],
   },
@@ -251,7 +253,7 @@ export const INDUSTRIES: IndustryDef[] = [
     drivers: [d("PCOPPUSDM", "Copper price", "yoy", 1), d("WPU101", "Steel producer prices", "yoy", 1), d("INDPRO", "Industrial production", "yoy", 1)],
   },
   {
-    id: "chemicals", name: "Chemicals", group: "Materials", yahoo: ["Chemicals", "Specialty Chemicals", "Agricultural Inputs"], etf: "XLB", damodaran: "Chemical (Specialty)", signals: ["inventory"],
+    id: "chemicals", name: "Chemicals", group: "Materials", yahoo: ["Chemicals", "Specialty Chemicals", "Agricultural Inputs"], etf: "XLB", basket: true, damodaran: "Chemical (Specialty)", signals: ["inventory"],
     core: t("LIN SHW ECL APD PPG CTVA NTR DD DOW LYB IFF CF RPM ALB MOS EMN CE AXTA HUN OLN WLK SQM BCPC CBT"),
     drivers: [d("WPU06", "Chemical producer prices", "yoy", 1), d("IPG325S", "Chemical output", "yoy", 1), d("DHHNGSP", "Natural gas (Henry Hub)", "yoy", -1)],
   },

@@ -189,7 +189,7 @@ function Growth({ def, fin, a }: { def: IndustryDef; fin: Financials; a: Analysi
         </div>
         {bars.length ? <GrowthBars data={bars} unit={by} /> : <p className="text-[13px] text-muted">Too few companies have filed for a reliable total.</p>}
         <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <Stat label="Last year" value={pct(a.cagr.y1)} />
+          <Stat label={fin.annual.at(-1)?.year ?? "Last year"} value={pct(a.cagr.y1)} />
           <Stat label="3 years" value={pct(a.cagr.y3)} sub="a year" />
           <Stat label="5 years" value={pct(a.cagr.y5)} sub="a year" />
           {a.cagr.y9 != null && <Stat label={`${a.cagr.span} years`} value={pct(a.cagr.y9)} sub="a year" />}

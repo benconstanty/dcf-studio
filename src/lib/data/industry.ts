@@ -309,6 +309,8 @@ export interface OverviewRow {
   volumeSurge: number | null;
   above200: boolean | null;
   rotation: Rotation | null;
+  /** What the row is measured on: the ETF's ticker, or "10 largest" for a basket of the industry's own companies. */
+  basis: string;
   /** Relative to the S&P 500, weekly, for the sparkline. */
   spark: Point[];
 }
@@ -318,31 +320,51 @@ export interface Overview {
   missing: string[];
 }
 
-/** Every industry side by side, each read through its ETF. */
+const BASKET = 10;
+/** Where no ETF matches the industry, its largest companies stand in, weighted by market value. */
+async function basketOf(def: IndustryDef): Promise<{ bars: Bar[][]; index: Point[] } | null> {
+  try {
+    const top = (await getUniverse(def)).rows.slice(0, BASKET);
+    const r = await Promise.allSettled(top.map((x) => fetchBars(String(x.symbol), 500)));
+    const got = r.flatMap((x, i) => (x.status === "fulfilled" && x.value.length >= 130 ? [{ bars: x.value, closes: closesOf(x.value), weight: num(top[i].marketCap) ?? 0 }] : []));
+    return got.length >= 5 ? { bars: got.map((g) => g.bars), index: basketIndex(got) } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Every industry side by side, each read through its ETF or, where none fits, its ten largest companies. */
 export async function fetchOverview(): Promise<Overview> {
   const etfs = [...new Set(INDUSTRIES.map((i) => i.etf))];
-  const [spyBars, r] = await Promise.all([fetchBars(BENCHMARK, 500), Promise.allSettled(etfs.map((e) => fetchBars(e, 500)))]);
+  const own = INDUSTRIES.filter((i) => i.basket);
+  const [spyBars, r, sets] = await Promise.all([fetchBars(BENCHMARK, 500), Promise.allSettled(etfs.map((e) => fetchBars(e, 500))), Promise.all(own.map(basketOf))]);
+  const baskets = new Map(own.map((i, k) => [i.id, sets[k]]));
   const spy = closesOf(spyBars);
   if (!spy.length) throw new Error("Yahoo price history is unavailable");
   const by = new Map(etfs.map((e, i) => { const x = r[i]; return [e, x.status === "fulfilled" ? x.value : []]; }));
   const missing: string[] = [];
   const rows = INDUSTRIES.flatMap((i): OverviewRow[] => {
+    const k = baskets.get(i.id) ?? null;
     const b = by.get(i.etf) ?? [];
-    if (b.length < 130) {
+    if (!k && b.length < 130) {
       missing.push(i.name);
       return [];
     }
-    const c = closesOf(b);
+    const bars = k ? k.bars : [b];
+    const c = k ? k.index : closesOf(b);
     const avg = c.length >= 200 ? c.slice(-200).reduce((s, p) => s + p.v, 0) / 200 : null;
     const rel = relativeReturns(c, spy);
     return [
       {
-        id: i.id, name: i.name, group: i.group, etf: i.etf,
+        id: i.id, name: i.name, group: i.group,
+        // Rows that share an ETF are drawn as one point, so a basket needs a key of its own.
+        etf: k ? `basket:${i.id}` : i.etf,
+        basis: k ? `${k.bars.length} largest` : i.etf,
         returns: returnsOf(c),
         relative: rel,
-        flow: flowRatio([b], 63),
-        flowPrior: flowRatio([b], 63, 63),
-        volumeSurge: volumeSurge([b]),
+        flow: flowRatio(bars, 63),
+        flowPrior: flowRatio(bars, 63, 63),
+        volumeSurge: volumeSurge(bars),
         above200: avg == null ? null : c[c.length - 1].v > avg,
         rotation: rotationOf(c, spy),
         spark: weekly(tail(c, 365)).flatMap((p) => { const m = valueAt(spy, p.d); return m ? [{ d: p.d, v: p.v / m }] : []; }),

@@ -1,6 +1,6 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
-import { compactFrame, fillFourthQuarters, mergeTags, shiftQuarter, annualAggregates, companyFinancials, quarterAggregates, type Fact, type Frame, type FrameSet, type RawFrame } from "@/lib/industry/frames";
+import { compactFrame, fillFourthQuarters, LEGACY_TAG, mergeTags, shiftQuarter, annualAggregates, companyFinancials, quarterAggregates, type Fact, type Frame, type FrameSet, type RawFrame } from "@/lib/industry/frames";
 import type { Financials } from "@/lib/industry/insights";
 import type { IndustryDef } from "@/lib/industry/universe";
 import { secHeaders } from "./edgar";
@@ -41,7 +41,7 @@ function frame(tag: string, period: string): Promise<Fact[]> {
   return p;
 }
 
-const REVENUE = ["Revenues", "RevenuesNetOfInterestExpense", "RevenueFromContractWithCustomerExcludingAssessedTax", "RevenueFromContractWithCustomerIncludingAssessedTax"];
+const CONTRACT = ["RevenueFromContractWithCustomerExcludingAssessedTax", "RevenueFromContractWithCustomerIncludingAssessedTax"];
 /** Tags in order of preference for each line. */
 const FLOWS: Record<string, string[]> = {
   operatingIncome: ["OperatingIncomeLoss"],
@@ -76,10 +76,10 @@ async function loadSet(def: IndustryDef, ciks: Set<number>, now: Date) {
   const set: FrameSet = {};
   const failed = new Map<string, number>();
   const jobs: Promise<void>[] = [];
-  const put = (metric: string, period: string, load: Promise<Fact[]>[]) =>
+  const put = (metric: string, period: string, load: Promise<Fact[]>[], ids?: number[]) =>
     jobs.push(
       Promise.all(load)
-        .then((f) => void ((set[metric] ??= {})[period] = mergeTags(f, ciks)))
+        .then((f) => void ((set[metric] ??= {})[period] = mergeTags(f, ciks, ids)))
         .catch(() => void failed.set(metric, (failed.get(metric) ?? 0) + 1)),
     );
 
@@ -92,23 +92,29 @@ async function loadSet(def: IndustryDef, ciks: Set<number>, now: Date) {
       return o && o[2] === f[2] && o[3] === f[3] ? [[f[0], f[1] + o[1], f[2], f[3]]] : [];
     });
   };
-  const revenueTags = (period: string) => {
+  /**
+   * Revenue concepts, best first. For financial companies the total net of interest expense comes first: their
+   * "revenue from contracts" covers fee income only (M&T Bank: $1.5B of $9.6B), and banks never use it here.
+   */
+  const bank = def.yahoo.some((y) => y.startsWith("Banks"));
+  const order = def.financial ? ["RevenuesNetOfInterestExpense", "bank", "Revenues", ...CONTRACT] : ["Revenues", ...CONTRACT];
+  const revenueTags = (period: string): [Promise<Fact[]>[], number[]] => {
     const y = Number(period.slice(0, 4));
-    const tags = REVENUE.filter((t) => (y >= 2017 || !t.startsWith("RevenueFromContract")) && (def.financial || t !== "RevenuesNetOfInterestExpense"));
-    if (y <= 2018) tags.push("SalesRevenueNet");
-    return [...tags.map((t) => frame(t, period)), ...(def.financial ? [bankRevenue(period)] : [])];
+    const use = order.flatMap((t, id) => (CONTRACT.includes(t) && (y < 2017 || bank) ? [] : [{ id, load: t === "bank" ? bankRevenue(period) : frame(t, period) }]));
+    if (y <= 2018) use.push({ id: LEGACY_TAG, load: frame("SalesRevenueNet", period) });
+    return [use.map((u) => u.load), use.map((u) => u.id)];
   };
 
   const profit = def.financial ? "netIncome" : "operatingIncome";
   for (const p of quarters) {
-    put("revenue", p, revenueTags(p));
+    put("revenue", p, ...revenueTags(p));
     put(profit, p, FLOWS[profit].map((t) => frame(t, p)));
     if (!def.financial) put("grossProfit", p, FLOWS.grossProfit.map((t) => frame(t, p)));
   }
   for (const s of def.signals ?? []) for (const p of quarters) put(s, p, STOCKS[s].map((t) => frame(t, `${p}I`)));
   for (const p of quarters.slice(-4)) put("equity", p, STOCKS.equity.map((t) => frame(t, `${p}I`)));
   for (const y of years) {
-    put("revenue", y, revenueTags(y));
+    put("revenue", y, ...revenueTags(y));
     put(profit, y, FLOWS[profit].map((t) => frame(t, y)));
     if (!def.financial) put("capex", y, FLOWS.capex.map((t) => frame(t, y)));
   }

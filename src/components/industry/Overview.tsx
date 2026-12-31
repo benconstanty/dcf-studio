@@ -97,7 +97,7 @@ export function Overview() {
                 <div className="mx-auto max-w-[980px]">
                   <RotationMap rows={data.rows} onOpen={(id) => router.push(`/industries/${id}`)} focus={hover} />
                 </div>
-                <p className="mt-2 text-[11.5px] text-faint">Point at an industry to see its last 8 weeks. Each is read through its ETF. Our own formula, in the style of Relative Rotation Graphs.</p>
+                <p className="mt-2 text-[11.5px] text-faint">Point at an industry to see its last 8 weeks. Each is read through its ETF, or its largest companies where no ETF fits. Our own formula, in the style of Relative Rotation Graphs.</p>
               </>
             )}
           </Panel>
@@ -131,7 +131,7 @@ export function Overview() {
                           <Link href={`/industries/${r.id}`} className="font-semibold text-brass hover:underline">
                             {r.name}
                           </Link>{" "}
-                          <span className="text-faint">{r.etf}</span>
+                          <span className="text-faint">{r.basis}</span>
                         </td>
                         <td className="py-1 pl-3"><Spark s={r.spark} /></td>
                         <td className={clsx("py-1.5 pl-3 text-left", r.rotation?.quadrant === "Leading" ? "text-up" : r.rotation?.quadrant === "Lagging" ? "text-down" : "text-muted")}>{r.rotation?.quadrant ?? "–"}</td>

@@ -129,6 +129,8 @@ export function impliedGrowth(rows: CompanyRow[], fins: Map<number, CompanyFin>,
   const p = { revenue, marginNow, margin, wacc, salesToCapital };
   let lo = -0.1;
   let hi = 0.6;
+  // Where new sales earn less than the cost of capital, growth lowers value and no growth rate explains the price.
+  if (valueAtGrowth(hi, p) <= valueAtGrowth(lo, p)) return null;
   const capped = valueAtGrowth(hi, p) < ev || valueAtGrowth(lo, p) > ev;
   for (let i = 0; i < 50; i++) {
     const mid = (lo + hi) / 2;
