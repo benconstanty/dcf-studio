@@ -334,18 +334,16 @@ export function companyFinancials(set: FrameSet, ciks: number[], years: string[]
     const lastY = [...years].reverse().find((y) => revenue[y] != null);
     if (!lastQ && !lastY) return [];
     const four = lastQ ? [0, 1, 2, 3].map((k) => shiftQuarter(lastQ, -k)) : [];
-    // Four quarters of the same concept, trying the best first.
-    const ttm = lastQ
-      ? versions(rev[lastQ], cik).reduce<number | null>((got, f) => {
-          if (got != null) return got;
-          const xs = four.map((q) => withTag(rev[q], cik, f[4]));
-          return xs.every((x) => x) ? xs.reduce((a, x) => a + x![1], 0) : null;
-        }, null)
-      : null;
-    const add = (m: string) => {
-      const xs = four.map((q) => val(set, m, q, cik));
-      return four.length && xs.every((x) => x != null) ? xs.reduce<number>((a, x) => a + x!, 0) : null;
-    };
+    /** Four quarters of the same concept, trying the best first. */
+    const add = (m: string) =>
+      lastQ
+        ? versions(set[m]?.[lastQ], cik).reduce<number | null>((got, f) => {
+            if (got != null) return got;
+            const xs = four.map((q) => withTag(set[m]?.[q], cik, f[4]));
+            return xs.every((x) => x) ? xs.reduce((t, x) => t + x![1], 0) : null;
+          }, null)
+        : null;
+    const ttm = add("revenue");
     const yoy = (q: string) => {
       const pair = samePair(rev[q], rev[shiftQuarter(q, -4)], cik);
       return pair && pair[1][1] > 0 ? pair[0][1] / pair[1][1] - 1 : null;
