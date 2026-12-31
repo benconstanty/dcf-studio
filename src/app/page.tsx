@@ -3,6 +3,7 @@ import { TickerSearch } from "@/components/TickerSearch";
 import { RecentModels } from "@/components/RecentModels";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { WatchlistLink } from "@/components/FollowButton";
+import { IndustriesLink } from "@/components/industry/Shell";
 
 export default function Home() {
   return (
@@ -10,6 +11,7 @@ export default function Home() {
       <header className="flex items-center justify-between px-4 py-3 sm:px-6">
         <span className="text-[13px] text-brass">DCF Studio</span>
         <div className="flex items-center gap-4">
+          <IndustriesLink />
           <WatchlistLink />
           <ThemeToggle />
         </div>

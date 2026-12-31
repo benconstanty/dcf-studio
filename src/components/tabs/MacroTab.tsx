@@ -32,7 +32,7 @@ export function useMacro() {
   return { data, error };
 }
 
-const GROUPS: { id: Group; title: string; note: string }[] = [
+export const GROUPS: { id: Group; title: string; note: string }[] = [
   { id: "liquidity", title: "Liquidity", note: "What the Fed and Treasury are adding or draining" },
   { id: "rates", title: "Rates and the curve", note: "Policy path and the price of money" },
   { id: "credit", title: "Credit and conditions", note: "Credit usually cracks before equities" },
@@ -121,7 +121,7 @@ function Spark({ i }: { i: Indicator }) {
   );
 }
 
-function IndicatorCard({ i }: { i: Indicator }) {
+export function IndicatorCard({ i }: { i: Indicator }) {
   return (
     <div className="flex flex-col gap-1 rounded-[5px] border border-rule bg-paper/40 p-3">
       <div className="flex items-start justify-between gap-2">
@@ -143,7 +143,7 @@ function IndicatorCard({ i }: { i: Indicator }) {
   );
 }
 
-function RegimePanel({ m, sector }: { m: MacroSnapshot; sector?: string }) {
+export function RegimePanel({ m, sector }: { m: MacroSnapshot; sector?: string }) {
   const r = m.regime;
   const mine = sectorEtf(sector);
   const inFavour = mine ? r.favoured.includes(mine) : null;

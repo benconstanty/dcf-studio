@@ -18,6 +18,8 @@ import { Tour, TourButton, WhatsNewButton } from "./Tour";
 import { ValuationCard } from "./ValuationCard";
 import { AssumptionsPanel } from "./AssumptionsPanel";
 import { FollowButton, WatchlistLink } from "./FollowButton";
+import { IndustriesLink } from "./industry/Shell";
+import { industryForYahoo } from "@/lib/industry/universe";
 import { LiveBadge } from "./LiveBadge";
 import { PriceChart } from "./PriceChart";
 import { useLiveQuotes } from "@/lib/useLiveQuotes";
@@ -148,6 +150,7 @@ export function Workbench({ ticker }: { ticker: string }) {
           <div className="ml-auto w-full max-w-xs">
             <TickerSearch />
           </div>
+          <IndustriesLink />
           <WatchlistLink />
           {status === "ready" && <WhatsNewButton />}
           {status === "ready" && <TourButton />}
@@ -200,6 +203,7 @@ function Ready() {
   const priceManual = useModel((s) => s.priceManual);
   const price = comparablePrice(c, shownPrice, priceManual);
   const refresh = useRefresh(c);
+  const industryPage = industryForYahoo(c.industry);
   const canRefresh = c.ticker !== "DEMO" && c.sources[0] !== "Manual inputs";
   const live = useLiveQuotes([c.ticker])[c.ticker];
   useEffect(() => {
@@ -272,11 +276,15 @@ function Ready() {
                 {refresh.busy ? "Refreshing…" : "Refresh data"}
               </button>
             )}
-            {[c.exchange, c.industry].filter(Boolean).map((t) => (
-              <span key={t} className="rounded-[3px] border border-rule bg-sunk px-2 py-0.5 text-[11px] text-muted">
-                {t}
-              </span>
-            ))}
+            {c.exchange && <span className="rounded-[3px] border border-rule bg-sunk px-2 py-0.5 text-[11px] text-muted">{c.exchange}</span>}
+            {c.industry &&
+              (industryPage ? (
+                <Link href={`/industries/${industryPage.id}`} title={`See how the ${industryPage.name} industry is doing`} className="rounded-[3px] border border-rule bg-sunk px-2 py-0.5 text-[11px] text-brass hover:border-brass">
+                  {c.industry}
+                </Link>
+              ) : (
+                <span className="rounded-[3px] border border-rule bg-sunk px-2 py-0.5 text-[11px] text-muted">{c.industry}</span>
+              ))}
           </div>
           <dl className="num mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12px]">
             {[

@@ -18,6 +18,11 @@
   --down: #ff5c4d;
   --down-soft: rgba(255, 92, 77, 0.14);
   --focus: #ff841d;
+  --cat-1: #338ced;
+  --cat-2: #e76624;
+  --cat-3: #00a888;
+  --cat-4: #d28e05;
+  --cat-5: #e24d8b;
   color-scheme: dark;
 }
 :root[data-theme="light"] {
@@ -35,6 +40,11 @@
   --down: #c8352a;
   --down-soft: rgba(200, 53, 42, 0.12);
   --focus: #c65f00;
+  --cat-1: #257de0;
+  --cat-2: #f47230;
+  --cat-3: #00b894;
+  --cat-4: #f2a600;
+  --cat-5: #ee7fac;
   color-scheme: light;
 }
 
@@ -146,6 +156,9 @@ input[type="number"] {
   font-family: inherit;
 }
 
+[data-section] {
+  scroll-margin-top: 104px;
+}
 [data-tour] {
   scroll-margin-top: 72px;
   scroll-margin-bottom: 24px;
