@@ -1,4 +1,5 @@
 import type { DilutiveSecurities, HistoricalYear, TtmData } from "@/lib/dcf/types";
+import type { ShareCount } from "./shares";
 import {
   allPoints,
   annualFacts,
@@ -134,6 +135,8 @@ export interface ParsedFacts {
   sharesOutstanding: number | null;
   /** Date the cover-page share count was taken (it predates any later split). */
   sharesAsOf: string | null;
+  /** Every dated cover-page share count, to tell splits from spin-offs. */
+  coverCounts: ShareCount[];
   ttm: TtmData | null;
   dilutive: DilutiveSecurities | null;
   nolCarryforward: number | null;
@@ -164,14 +167,14 @@ export function parseFacts(raw: Facts, years = 10): ParsedFacts {
   // McDonald's tags its average share counts in millions: "711" for 711 million shares.
   const cover = Math.max(0, ...(facts.dei?.EntityCommonStockSharesOutstanding?.units?.shares ?? []).map((p) => p.val));
   const inShares = (n: number) => (n > 0 && n < 100_000 && cover / n > 300 ? n * 1000 ** Math.round(Math.log10(cover / n) / 3) : n);
-  const dilutedFacts = annualFacts(
-    unitPoints(facts, "us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding", "shares") ??
-      unitPoints(facts, "ifrs-full", "AdjustedWeightedAverageShares", "shares") ??
-      // Exxon has no dilution to speak of and files the basic count alone.
-      unitPoints(facts, "us-gaap", "WeightedAverageNumberOfSharesOutstandingBasic", "shares") ??
-      [],
-    "duration",
-  );
+  // Exxon has no dilution to speak of and has filed the basic count alone since 2014.
+  const shareSeries = [
+    ["us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding"],
+    ["ifrs-full", "AdjustedWeightedAverageShares"],
+    ["us-gaap", "WeightedAverageNumberOfSharesOutstandingBasic"],
+  ].map(([taxonomy, tag]) => annualFacts(unitPoints(facts, taxonomy, tag, "shares") ?? [], "duration"));
+  const lastEnd = [...s.revenue.keys()].sort().at(-1) ?? "";
+  const dilutedFacts = shareSeries.find((m) => m.has(lastEnd)) ?? shareSeries.find((m) => m.size) ?? shareSeries[0];
   const dilutedSeries = new Map([...dilutedFacts].map(([k, p]) => [k, inShares(p.val)]));
   /** Reads any tag in the annual reports, by balance-sheet date. */
   const annual = new Map<string, Map<string, number>>();
@@ -349,6 +352,7 @@ export function parseFacts(raw: Facts, years = 10): ParsedFacts {
     historicals,
     sharesOutstanding,
     sharesAsOf,
+    coverCounts: [...new Map(sharesPts.map((p) => [p.end, { date: p.end, shares: p.val }])).values()],
     ttm,
     dilutive: dilutive.rsus != null || dilutive.options != null || dilutive.reportedDilution != null ? dilutive : null,
     nolCarryforward,

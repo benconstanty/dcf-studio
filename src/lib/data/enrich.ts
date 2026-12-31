@@ -16,6 +16,8 @@ export function attachYearEndPrices(
   h: HistoricalYear[],
   closes: { date: string; close: number }[],
   splits: Split[] = [],
+  /** Every event the prices are adjusted for: splits, and spin-offs Yahoo lists as splits. */
+  priceEvents: Split[] = splits,
 ): HistoricalYear[] {
   return h.map((y) => {
     const cutoff = new Date(Date.parse(y.periodEnd) - 20 * 86400_000).toISOString().slice(0, 10);
@@ -26,7 +28,8 @@ export function attachYearEndPrices(
     if (bar && Date.parse(cutoff) - Date.parse(bar.date) > 45 * 86400_000) px = null;
     return {
       ...y,
-      priceAtEnd: px,
+      // Undo the spin-off part, so price times shares is what the company was worth then.
+      priceAtEnd: px != null ? (px * splitFactorSince(priceEvents, y.periodEnd)) / splitFactorSince(splits, y.periodEnd) : null,
       dilutedShares: y.dilutedShares != null ? y.dilutedShares * splitFactorSince(splits, y.dilutedSharesFiled ?? h.at(-1)?.periodEnd) : y.dilutedShares,
     };
   });

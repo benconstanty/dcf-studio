@@ -4,7 +4,7 @@ import { isFinancial } from "@/lib/dcf/defaults";
 import { fetchEdgar } from "./edgar";
 import { fetchMarket, fetchMonthlyCloses, fetchPeers, fetchRiskFree, fetchSplits, fetchStreet, fetchYahooStatements } from "./market";
 import { attachYearEndPrices, splitFactorSince } from "./enrich";
-import { depositaryRatio, reconcileShares, splitLabel } from "./shares";
+import { depositaryRatio, realSplits, reconcileShares, splitLabel } from "./shares";
 import { fillFromYahoo, yahooYear } from "./yahoo-fill";
 
 const VALUE_LINES = new Set(["operating income", "pre-tax income", "net income", "debt", "cash and investments", "minority interest"]);
@@ -71,7 +71,8 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
 
   // Put the share count on a post-split basis: data feeds trail splits by days (Yahoo) or a
   // whole quarter (SEC cover page).
-  const splits = splitList.status === "fulfilled" ? splitList.value : [];
+  const priceEvents = splitList.status === "fulfilled" ? splitList.value : [];
+  const splits = realSplits(priceEvents, ok(edgar)?.coverCounts ?? []);
   const today = new Date().toISOString().slice(0, 10);
   const sh = reconcileShares({
     yahooShares: m?.sharesOutstanding ?? null,
@@ -103,6 +104,10 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
     if (key.length) warnings.push(`The SEC data has no complete figure for ${new Intl.ListFormat("en").format(key)}, so Yahoo Finance's is used${f.behind ? ` (from its ${f.behind} quarter, the latest it has)` : ""}.`);
     if (f.years.length || f.ttmFromYahoo)
       warnings.push(`The SEC's data feed is behind for this company, so ${[...f.years.map((y) => `fiscal ${y}`), ...(f.ttmFromYahoo ? ["the trailing twelve months"] : [])].join(" and ")} ${f.years.length + Number(f.ttmFromYahoo) > 1 ? "come" : "comes"} from Yahoo Finance.`);
+    // Southern's last two quarters are missing from the feed, and Yahoo counts its revenue differently.
+    const newest = ttm?.periodEnd ?? historicals.at(-1)?.periodEnd;
+    if (!e.foreign && newest && Date.now() - Date.parse(newest) > 200 * 86400_000)
+      warnings.push(`The newest figures the SEC's data feed has for this company are to ${newest}. Later filings aren't in it yet.`);
     // Ford's or Deere's debt is most of a year's revenue; Tesla's is not.
     const latest = ttm ?? historicals.at(-1);
     if (!financial && (latest?.totalDebt ?? 0) > 0.35 * (latest?.revenue ?? Infinity) && /auto manufacturers|farm & heavy/i.test(m?.industry ?? ""))
@@ -114,7 +119,7 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
   const sameCurrency = !e || !m?.currency || e.currency === m.currency;
 
   // Year-end prices and diluted share counts on today's split basis, for historical multiples.
-  historicals = attachYearEndPrices(historicals, sameCurrency ? (ok(closes) ?? []) : [], splits);
+  historicals = attachYearEndPrices(historicals, sameCurrency ? (ok(closes) ?? []) : [], splits, priceEvents);
   // The trailing year reuses the last annual share count, so it needs the same adjustments.
   if (ttm) ttm = { ...ttm, dilutedShares: historicals.at(-1)?.dilutedShares ?? null };
   if (ttm) sources.push(`${ttm === e?.ttm || e?.ttm?.label === ttm.label ? "SEC 10-Q" : "Yahoo Finance"} (${ttm.label})`);
