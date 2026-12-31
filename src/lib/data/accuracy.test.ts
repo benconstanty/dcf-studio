@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { marginOutlook, trendGrowth, yearGrowth } from "@/lib/dcf/profile";
 import type { CompanyData, HistoricalYear } from "@/lib/dcf/types";
 import { parseFacts } from "./edgar-parse";
-import { depositaryRatio } from "./shares";
+import { attachYearEndPrices } from "./enrich";
+import { depositaryRatio, realSplits, reconcileShares } from "./shares";
 import { cashAndInvestmentsAt, fiscalYearOf, mergeFacts, totalDebtAt, type Facts } from "./xbrl";
 import { fillFromYahoo, rowDate } from "./yahoo-fill";
 
@@ -71,7 +72,7 @@ describe("pieced-together lines", () => {
     expect(p.dilutive!.reportedDilution).toBeCloseTo(3e6, 0);
   });
   it("uses the basic share count when it is the only one filed (Exxon)", () => {
-    const f = { "us-gaap": { ...facts({ Revenues: [fy(2025, 324)] })["us-gaap"], ...facts({ WeightedAverageNumberOfSharesOutstandingBasic: [fy(2025, 4305e6)] }, "shares")["us-gaap"] } };
+    const f = { "us-gaap": { ...facts({ Revenues: [fy(2025, 324)] })["us-gaap"], ...facts({ WeightedAverageNumberOfDilutedSharesOutstanding: [fy(2013, 4419e6)], WeightedAverageNumberOfSharesOutstandingBasic: [fy(2025, 4305e6)] }, "shares")["us-gaap"] } };
     expect(parseFacts(f).historicals[0].dilutedShares).toBe(4305e6);
   });
   it("finds equity filed only as a total (Novo Nordisk)", () => {
@@ -112,6 +113,27 @@ it("converts ordinary shares into the shares that trade", () => {
   expect(depositaryRatio(true, 25.9e9, 5.19e9)).toBe(5);
   expect(depositaryRatio(true, 389e6, 386e6)).toBe(1);
   expect(depositaryRatio(false, 3e9, 1e9)).toBe(1);
+});
+
+describe("spin-offs that Yahoo lists as splits", () => {
+  const comcast = [{ date: "2017-02-21", ratio: 2 }, { date: "2026-01-05", ratio: 1.067 }];
+  it("tells them from splits", () => {
+    expect(realSplits(comcast, [])).toEqual([comcast[0]]);
+    expect(realSplits([{ date: "2019-02-26", ratio: 1.04 }, { date: "2021-08-02", ratio: 1 / 8 }], [{ date: "2019-01-31", shares: 8707 }, { date: "2019-03-31", shares: 8720 }])).toEqual([{ date: "2021-08-02", ratio: 1 / 8 }]);
+    expect(realSplits([{ date: "2026-06-29", ratio: 0.9535 }], [{ date: "2026-03-31", shares: 634 }, { date: "2026-06-30", shares: 317 }])).toEqual([{ date: "2026-06-29", ratio: 0.5 }]);
+    expect(realSplits([{ date: "2026-06-29", ratio: 1.5 }], [])).toHaveLength(1);
+  });
+  it("leaves the share count alone and ignores a cover page from 2009 (Comcast)", () => {
+    const i = { yahooShares: 3551, secShares: 2063, secAsOf: "2009-12-31", marketCap: 96391, price: 27.145, today: "2026-12-31" };
+    expect(reconcileShares({ ...i, splits: realSplits(comcast, []) }).shares).toBe(3551);
+    expect(reconcileShares({ ...i, yahooShares: null, splits: [] }).shares).toBeNull();
+  });
+  it("prices past years at what the company was worth then", () => {
+    const h = [{ periodEnd: "2025-12-31", dilutedShares: 3700, dilutedSharesFiled: "2026-01-30" }] as HistoricalYear[];
+    const [y] = attachYearEndPrices(h, [{ date: "2025-12-01", close: 28.013 }], realSplits(comcast, []), comcast);
+    expect(y.priceAtEnd).toBeCloseTo(29.89, 2);
+    expect(y.dilutedShares).toBe(3700);
+  });
 });
 
 describe("gaps filled from Yahoo", () => {

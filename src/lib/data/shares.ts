@@ -12,6 +12,38 @@ export interface Split {
   ratio: number;
 }
 
+export interface ShareCount {
+  date: string;
+  shares: number;
+}
+
+/** Whether a ratio looks like a stock split: a whole number, one over a whole number, or a small fraction. */
+const plainRatio = (r: number) =>
+  [1, 2, 3, 4].some((q) => [r * q, q / r].some((n) => Math.round(n) >= 1 && Math.abs(n / Math.round(n) - 1) < 0.001));
+
+/**
+ * Yahoo lists spin-offs as splits, because both adjust the old prices: Comcast's 1067:1000 in
+ * January 2026 is Versant leaving, and no share was added. Keeps the real splits only. An odd ratio
+ * is checked against the share counts filed on either side; Honeywell's 1907:2000 is a 1-for-2
+ * reverse split and a spin-off on the same day.
+ */
+export function realSplits(events: Split[], counts: ShareCount[]): Split[] {
+  const sorted = [...counts].filter((c) => c.shares > 0).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const near = (c: ShareCount | undefined, date: string) => (c && Math.abs(Date.parse(c.date) - Date.parse(date)) < 200 * 86400_000 ? c.shares : null);
+  return events
+    .map((e) => {
+      if (plainRatio(e.ratio)) return e;
+      const before = near(sorted.findLast((c) => c.date < e.date), e.date);
+      const after = near(sorted.find((c) => c.date >= e.date), e.date);
+      if (!before || !after) return { ...e, ratio: e.ratio > 1 ? 1 : e.ratio };
+      const seen = after / before;
+      const options = [1, e.ratio];
+      if (seen > 1.4 || seen < 0.7) options.push(seen > 1 ? Math.round(seen) : 1 / Math.round(1 / seen));
+      return { ...e, ratio: options.reduce((a, b) => (off(b, seen) < off(a, seen) ? b : a)) };
+    })
+    .filter((e) => e.ratio !== 1);
+}
+
 /** Product of every split ratio after `asOf` (exclusive). 1 when nothing happened since. */
 export function splitFactorSince(splits: Split[], asOf: string): number {
   return splits.filter((s) => s.date > asOf && s.ratio > 0 && Number.isFinite(s.ratio)).reduce((f, s) => f * s.ratio, 1);
@@ -61,10 +93,13 @@ export interface SharesResult {
  */
 export function reconcileShares(i: SharesInput): SharesResult {
   const yearAgo = new Date(Date.parse(i.today) - 365 * 86400_000).toISOString().slice(0, 10);
-  const recent = i.splits.filter((s) => s.date > yearAgo && s.date <= i.today && s.ratio > 0 && s.ratio !== 1);
+  // A ratio smaller than the usual drift in share counts can't be told apart from it.
+  const recent = i.splits.filter((s) => s.date > yearAgo && s.date <= i.today && s.ratio > 0 && off(s.ratio, 1) >= CLOSE);
   const latest = recent.at(-1) ?? null;
 
-  const secAdj = i.secShares && i.secShares > 0 ? i.secShares * (i.secAsOf ? splitFactorSince(i.splits, i.secAsOf) : 1) : null;
+  // Comcast's last cover-page count in the SEC data is from 2009.
+  const stale = i.secAsOf != null && Date.parse(i.today) - Date.parse(i.secAsOf) > 400 * 86400_000;
+  const secAdj = !stale && i.secShares && i.secShares > 0 ? i.secShares * (i.secAsOf ? splitFactorSince(i.splits, i.secAsOf) : 1) : null;
   const implied = i.marketCap && i.price && i.marketCap > 0 && i.price > 0 ? i.marketCap / i.price : null;
   const y = i.yahooShares && i.yahooShares > 0 ? i.yahooShares : null;
 
