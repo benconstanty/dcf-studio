@@ -207,7 +207,7 @@ export interface QuarterAgg {
 }
 
 export function quarterAggregates(set: FrameSet, quarters: string[], profit: "operatingIncome" | "netIncome" = "operatingIncome"): QuarterAgg[] {
-  return quarters.flatMap((q): QuarterAgg[] => {
+  const rows = quarters.flatMap((q): QuarterAgg[] => {
     const back = shiftQuarter(q, -4);
     const g = matchedGrowth(set.revenue?.[q], set.revenue?.[back]);
     if (g.growth == null || g.coverage < MIN_COVERAGE) return [];
@@ -232,6 +232,9 @@ export function quarterAggregates(set: FrameSet, quarters: string[], profit: "op
       },
     ];
   });
+  // A fourth quarter whose year-ago quarters weren't loaded holds only the few companies that report one directly.
+  const most = Math.max(0, ...rows.map((r) => r.companies));
+  return rows.filter((r) => r.companies >= most / 2);
 }
 
 export interface CompanyFin {

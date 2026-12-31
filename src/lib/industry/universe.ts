@@ -94,7 +94,7 @@ export const INDUSTRIES: IndustryDef[] = [
   {
     id: "telecom", name: "Telecom", group: "Communication", yahoo: ["Telecom Services"], etf: "IYZ", damodaran: "Telecom. Services",
     core: t("TMUS VZ T CMCSA CHTR AMX VOD TU BCE LBRDK LUMN ASTS TDS USM IRDM GSAT CCOI"),
-    drivers: [d("CUUR0000SEED03", "Wireless service prices", "yoy", 1), Y10, d("PCE", "Consumer spending", "yoy", 1)],
+    drivers: [d("WPS3721", "Wireless service prices", "yoy", 1), Y10, d("PCE", "Consumer spending", "yoy", 1)],
   },
   {
     id: "media", name: "Media and entertainment", group: "Communication", yahoo: ["Entertainment", "Broadcasting", "Publishing"], etf: "XLC", damodaran: "Entertainment",
@@ -115,7 +115,7 @@ export const INDUSTRIES: IndustryDef[] = [
   {
     id: "insurance", name: "Insurance", group: "Financials", yahoo: ["Insurance—Property & Casualty", "Insurance—Life", "Insurance—Diversified", "Insurance—Reinsurance", "Insurance—Specialty", "Insurance Brokers"], etf: "KIE", damodaran: "Insurance (Prop/Cas.)", financial: true,
     core: t("BRK-B PGR CB MMC TRV AON ALL AJG AFL MET PRU AIG HIG ACGL WTW BRO CINF EG WRB RGA PFG L ERIE KNSL UNM GL"),
-    drivers: [d("CUSR0000SETE", "Motor insurance prices", "yoy", 1), d("DGS10", "10-year Treasury yield", "pct", 1)],
+    drivers: [d("PCU5241265241261", "Motor insurance prices", "yoy", 1), d("DGS10", "10-year Treasury yield", "pct", 1)],
   },
   {
     id: "payments", name: "Payments and fintech", group: "Financials", yahoo: [], etf: "FINX", damodaran: "Information Services", matureMargin: 0.25,
@@ -159,7 +159,7 @@ export const INDUSTRIES: IndustryDef[] = [
   {
     id: "retail", name: "Retail stores", group: "Consumer", yahoo: ["Discount Stores", "Home Improvement Retail", "Apparel Retail", "Specialty Retail", "Department Stores", "Grocery Stores"], etf: "XRT", damodaran: "Retail (Special Lines)", signals: ["inventory"],
     core: t("WMT COST HD LOW TJX TGT ROST ORLY AZO DG DLTR KR BBY ULTA TSCO WSM BURL DKS GAP M KSS ACI SFM CASY FIVE BJ ANF AEO URBN SIG"),
-    drivers: [RETAIL_SALES, SENTIMENT, d("PSAVERT", "Household saving rate", "pct", 0), d("CUSR0000SA0", "Consumer prices", "yoy", -1)],
+    drivers: [RETAIL_SALES, SENTIMENT, d("PSAVERT", "Household saving rate", "pct", 0), d("CPIAUCSL", "Consumer prices", "yoy", -1)],
   },
   {
     id: "restaurants", name: "Restaurants", group: "Consumer", yahoo: ["Restaurants"], etf: "PEJ", damodaran: "Restaurant/Dining",
@@ -243,7 +243,7 @@ export const INDUSTRIES: IndustryDef[] = [
   {
     id: "gold-miners", name: "Gold miners", group: "Materials", yahoo: ["Gold", "Silver", "Other Precious Metals & Mining"], etf: "GDX", damodaran: "Precious Metals",
     core: t("NEM AEM B WPM FNV GFI AU KGC RGLD PAAS AGI HL CDE IAG EGO OR BTG HMY SBSW SSRM NGD"),
-    drivers: [d("DFII10", "10-year real yield", "pct", -1), d("DTWEXBGS", "Broad dollar index", "yoy", -1), d("CUSR0000SA0", "Consumer prices", "yoy", 1)],
+    drivers: [d("DFII10", "10-year real yield", "pct", -1), d("DTWEXBGS", "Broad dollar index", "yoy", -1), d("CPIAUCSL", "Consumer prices", "yoy", 1)],
   },
   {
     id: "metals", name: "Copper, steel and metals", group: "Materials", yahoo: ["Copper", "Steel", "Aluminum", "Other Industrial Metals & Mining"], etf: "XME", damodaran: "Metals & Mining", signals: ["inventory"],
