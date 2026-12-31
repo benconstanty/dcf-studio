@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { annualAggregates, chainCagr, compactFrame, companyFinancials, dayNum, fillFourthQuarters, matchedGrowth, mergeTags, quarterAggregates, quarterOfDay, shareShifts, shiftQuarter, type Fact, type Frame, type FrameSet } from "./frames";
-import { basketIndex, flowRatio, ntmFrom, rotationOf, sensitivities, type Bar } from "./market";
+import { basketIndex, consensusGrowth, flowRatio, ntmFrom, rotationOf, saneBook, sensitivities, type Bar } from "./market";
 import { cagrOf, capitalCycle, fadePath, outlookFrom, valueAtGrowth } from "./outlook";
 import { analyse, scale } from "./insights";
 import { industryBrief, parseAnswer } from "./claude";
@@ -207,5 +207,22 @@ describe("industry list", () => {
     expect(parseSymbols("nvda, amd BRK.B <script>")).toEqual(["NVDA", "AMD", "BRK-B"]);
     expect(findIndustry("custom", "")).toBeNull();
     expect(findIndustry("nope")).toBeNull();
+  });
+});
+
+describe("Yahoo figures that don't hold together", () => {
+  it("drops consensus growth the reported growth can't support", () => {
+    expect(consensusGrowth({ r0: 7e12, r1: 7.35e12, this: 1.2025, next: 1.0189, reported: 0.21 })).toEqual({ growthThis: null, growthNext: expect.closeTo(0.05, 6) });
+    expect(consensusGrowth({ r0: 100, r1: 150, this: 0.91, next: 0.5, reported: 0.959 })).toEqual({ growthThis: 0.91, growthNext: 0.5 });
+  });
+  it("drops a price to book that P/E and ROE contradict", () => {
+    expect(saneBook(6.08, 10.08, 0.142)).toBeNull(); // HSBC: five shares to one ADR
+    expect(saneBook(2.31, 12.81, 0.18)).toBe(2.31); // JPMorgan
+    expect(saneBook(3, null, 0.1)).toBe(3);
+  });
+  it("leaves out a quarter that only a few companies report", () => {
+    const f = (n: number, v: number): Frame => new Map(Array.from({ length: n }, (_, i): [number, Fact] => [i, [i, v, 0, 90]]));
+    const set: FrameSet = { revenue: { "2023Q4": f(2, 100), "2024Q1": f(10, 100), "2024Q4": f(2, 110), "2025Q1": f(10, 120) } };
+    expect(quarterAggregates(set, ["2023Q4", "2024Q1", "2024Q4", "2025Q1"]).map((q) => q.quarter)).toEqual(["2025Q1"]);
   });
 });

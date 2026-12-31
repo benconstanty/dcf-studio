@@ -299,3 +299,21 @@ export function marketTotals(rows: CompanyRow[]) {
   };
 }
 export type MarketTotals = ReturnType<typeof marketTotals>;
+
+/**
+ * Consensus growth for this fiscal year and next. Yahoo sometimes compares an estimate with a year-ago figure in
+ * another currency or accounting basis (Mitsubishi UFJ showed +120% and +102%), so next year comes from the two
+ * estimates themselves, and a jump the reported growth doesn't support is dropped.
+ */
+export function consensusGrowth(x: { r0: number | null; r1: number | null; this: number | null; next: number | null; reported: number | null }) {
+  const growthNext = x.r0 && x.r1 && x.r0 > 0 ? x.r1 / x.r0 - 1 : x.next;
+  const jump = x.this != null && x.this > 0.8 && x.reported != null && x.reported < x.this / 3;
+  return { growthThis: jump ? null : x.this, growthNext };
+}
+
+/** Yahoo divides some foreign listings' price by the book value of a different share. P/E times ROE should be close to P/B. */
+export function saneBook(pb: number | null, pe: number | null, roe: number | null): number | null {
+  if (pb == null || pe == null || roe == null || pe <= 0 || roe <= 0) return pb;
+  const ratio = pb / (pe * roe);
+  return ratio > 3 || ratio < 1 / 3 ? null : pb;
+}

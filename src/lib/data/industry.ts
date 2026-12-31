@@ -4,7 +4,7 @@ import { unstable_cache } from "next/cache";
 import { changeOver, latest, shiftDate, valueAt, yoy, weekly, tail, type Point } from "@/lib/macro/series";
 import { BENCHMARK, STALE_DAYS } from "@/lib/macro/regime";
 import {
-  basketIndex, closesOf, flowRatio, ntmFrom, relativeReturns, returnsOf, rotationOf, sensitivities, volumeSurge,
+  basketIndex, closesOf, consensusGrowth, flowRatio, ntmFrom, relativeReturns, returnsOf, rotationOf, saneBook, sensitivities, volumeSurge,
   type Bar, type CompanyRow, type Factor, type MarketData, type Returns, type Rotation,
 } from "@/lib/industry/market";
 import type { DriverReading, MacroDrivers } from "@/lib/industry/insights";
@@ -163,8 +163,7 @@ async function detail(symbol: string, cap: number, price: number | null, fx: (cc
       fcf,
       fcfMargin: fcf != null && revenue ? fcf / revenue : null,
       ntmRevenue: ntm != null && rate != null ? ntm * rate : null,
-      growthThis: num(rev("0y").growth),
-      growthNext: num(rev("+1y").growth) ?? (r0 && r1 ? r1 / r0 - 1 : null),
+      ...consensusGrowth({ r0, r1, this: num(rev("0y").growth), next: num(rev("+1y").growth), reported: num(f.revenueGrowth) }),
       // A percentage change is meaningless around zero or below it.
       epsChange90: now != null && ago != null && Math.abs(ago) > 0.05 ? Math.max(-1, Math.min(1, (now - ago) / Math.abs(ago))) : null,
       epsUp30: count("upLast30days"),
@@ -233,7 +232,7 @@ export async function fetchMarketData(def: IndustryDef): Promise<MarketData> {
       fromHigh: high && price ? price / high - 1 : null,
       pe: num(r.trailingPE),
       forwardPE: num(r.forwardPE),
-      priceToBook: num(r.priceToBook),
+      priceToBook: saneBook(num(r.priceToBook), num(r.trailingPE), d?.fields.roe ?? null),
       detail: false, netDebt: null, ev: null, revenue: null, revenueGrowth: null, grossMargin: null, opMargin: null, fcf: null, fcfMargin: null, ntmRevenue: null,
       growthThis: null, growthNext: null, epsChange90: null, epsUp30: null, epsDown30: null, targetUpside: null, insiderNet: null, roe: null,
       ...d?.fields,
