@@ -2,6 +2,7 @@ import { runDcf } from "@/lib/dcf/engine";
 import { reverseDcf, scenarioValues, tornado } from "@/lib/dcf/analysis";
 import { investmentRates, rappaport } from "@/lib/dcf/rappaport";
 import { MATURE_YEAR, type BurnView } from "@/lib/dcf/burn";
+import { BETA_SOURCE, betaEstimate } from "@/lib/dcf/beta";
 import { historicalMetrics } from "@/lib/dcf/defaults";
 import type { Assumptions, CompanyData, JournalEntry, Scenario, Story } from "@/lib/dcf/types";
 import { insights, MULTIPLE_KEYS } from "@/lib/insights";
@@ -13,6 +14,13 @@ import { sectorEtf, type MacroSnapshot } from "@/lib/macro/regime";
 import type { TimingData } from "@/lib/macro/timing";
 import { rateSensitivity } from "@/lib/macro/rates";
 import { defaultForwardPe, forwardView, setupChecks, suggestSize } from "@/lib/macro/trade";
+
+function betaLine(c: CompanyData, a: Assumptions): string {
+  const b = betaEstimate(c);
+  if (Math.abs(a.beta - b.beta) > 0.005) return `- Beta ${a.beta.toFixed(2)} is my own entry (the app's estimate is ${b.beta.toFixed(2)})`;
+  const own = b.own ? `its own ${b.own.beta.toFixed(2)}${b.own.months ? ` over ${b.own.months} months` : ""} (weight ${pct(b.own.weight, 0)}) blended with ` : "";
+  return `- Beta ${b.beta.toFixed(2)}: ${own}${b.industry.row ? `the ${b.industry.row} industry's` : "the average US company's"} ${b.industry.beta.toFixed(2)} (${BETA_SOURCE}), then moved a quarter of the way to 1${b.raw != null ? `. Yahoo's raw five-year beta is ${b.raw.toFixed(2)}` : ""}`;
+}
 
 /**
  * A structured markdown brief to paste into Claude. It carries the numbers and the open
@@ -118,6 +126,7 @@ export function buildBrief(
     T.eq
       ? `- Cost of equity ${pct(v.wacc.wacc, 2)} (rf ${pct(a.riskFreeRate, 2)} + β ${a.beta.toFixed(2)} × ERP ${pct(a.equityRiskPremium, 2)})`
       : `- WACC ${pct(v.wacc.wacc, 2)} (cost of equity ${pct(v.wacc.costOfEquity, 2)} = rf ${pct(a.riskFreeRate, 2)} + β ${a.beta.toFixed(2)} × ERP ${pct(a.equityRiskPremium, 2)}; debt weight ${pct(v.wacc.debtWeight, 0)})`,
+    betaLine(c, a),
     a.terminalMethod === "perpetuity"
       ? `- Terminal: perpetuity growth ${pct(a.terminalGrowth)}, ${T.terminalReturn.toLowerCase()} ${pct(a.terminalRoic)} (implied exit ${mult(v.terminal.impliedExitMultiple)} ${T.eq ? "net income" : "EBIT"})`
       : `- Terminal: exit at ${mult(a.exitMultiple)} ${T.eq ? "net income" : "EBIT"} (implied perpetuity growth ${pct(v.terminal.impliedPerpetuityGrowth)})`,

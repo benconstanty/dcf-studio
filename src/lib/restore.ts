@@ -59,6 +59,10 @@ export function restoreAssumptions(c: CompanyData, saved: SavedLike | null): { d
   const defaults = usable?.approach && usable.approach !== auto.approach ? deriveAssumptions(c, usable.approach) : auto;
   if (!usable || !saved) return { defaults, assumptions: defaults };
   const keep = new Set(overriddenKeys(saved, c));
+  // The default return on new capital equals the cost of capital, so it has to move with the beta.
+  // Typed values have at most two decimals in percent; a computed one doesn't.
+  const typedRoic = Math.abs(usable.terminalRoic * 1e4 - Math.round(usable.terminalRoic * 1e4)) < 1e-6;
+  const terminalRoic = typedRoic ? usable.terminalRoic : defaults.terminalRoic;
   const fresh = Object.fromEntries(DATA_KEYS.filter((k) => !keep.has(k)).map((k) => [k, defaults[k]]));
-  return { defaults, assumptions: { ...defaults, ...usable, ...fresh, uncertainty: defaults.uncertainty } };
+  return { defaults, assumptions: { ...defaults, ...usable, ...fresh, terminalRoic, uncertainty: defaults.uncertainty } };
 }

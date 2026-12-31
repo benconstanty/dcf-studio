@@ -7,6 +7,7 @@ Value any US-listed stock in minutes. Type a ticker and DCF Studio reads up to t
 - **Driver-based FCFF model.** Revenue growth with a fade to terminal growth, operating margin converging to a target, effective-to-marginal tax, and reinvestment through a sales-to-capital ratio. Mid-year or year-end discounting.
 - **Terminal value** by perpetuity growth (with return on new capital, so growth has to be paid for) or by exit EV/EBIT, each cross-checked against the other.
 - **WACC builder**: CAPM with the live 10-year Treasury, an editable equity risk premium, beta, cost of debt and target capital structure. Or set WACC directly.
+- **Beta anchored to the industry**: Damodaran's five-year industry beta at the company's own debt, blended with the stock's ten-year beta by how precisely that is measured, then moved a quarter of the way to 1 (`src/lib/dcf/beta.ts`).
 - **Defaults from the company's own record**: growth from analysts' consensus, cycle-aware target margins, and scenario sizes from its own swings (`src/lib/dcf/profile.ts`).
 - **Cash and burn** for companies with almost no revenue: runway, capital still to raise, dilution, and the revenue today's price needs. The headline reads "Not meaningful" when the DCF has nothing to stand on.
 - **Scenarios**: bear and bull as shifts from your base case, with probabilities and a weighted value.
@@ -58,6 +59,7 @@ Open `/t/DEMO` for a fictional sample company that works offline.
 | Industry members | Yahoo Finance screener, hand-picked lists for themes | `src/lib/industry/universe.ts` |
 | Economic series per industry | FRED | Needs `FRED_API_KEY` on Vercel (free). |
 | Cost of capital by industry | Damodaran, January 2026 | Update yearly in `universe.ts`. |
+| Betas by industry | Damodaran `betas.xls`, 2022–2026 average | Update yearly in `src/lib/dcf/beta.ts`. |
 
 ## Methodology notes
 

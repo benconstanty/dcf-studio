@@ -25,6 +25,19 @@ function stdev(xs: number[]) {
 const cagr = (first: number, last: number, years: number) =>
   first > 0 && last > 0 && years > 0 ? Math.pow(last / first, 1 / years) - 1 : NaN;
 
+/**
+ * Banks, brokers, insurers and similar lenders. Their debt and cash are raw material, not
+ * financing, so an enterprise-value (FCFF) model gives nonsense; they get the equity approach.
+ * Card networks and payment companies (Yahoo files them under "Credit Services") are left on
+ * FCFF because they look like ordinary businesses. Matches Yahoo Finance industry names.
+ */
+export function isFinancial(c: Pick<CompanyData, "sector" | "industry">): boolean {
+  const ind = (c.industry ?? "").toLowerCase();
+  if (!ind) return false;
+  if (/insurance.?brokers|financial data|stock exchanges/.test(ind)) return false;
+  return /^banks|capital markets|^insurance|mortgage finance|financial conglomerates|savings|thrift|reinsurance|broker.?dealer/.test(ind);
+}
+
 /** Years with revenue, oldest first. */
 export const withRevenue = (h: HistoricalYear[]) => h.filter((y) => y.revenue != null && y.revenue > 0);
 

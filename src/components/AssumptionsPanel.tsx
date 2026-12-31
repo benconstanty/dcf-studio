@@ -1,13 +1,15 @@
 "use client";
 import { useMemo } from "react";
+import clsx from "clsx";
 import { Field, Toggle } from "./Field";
 import { InfoTip } from "./InfoTip";
 import { terms, type LessonId } from "@/lib/learn";
 import { useModel } from "@/lib/store";
 import { computeWacc } from "@/lib/dcf/engine";
+import { BETA_SOURCE, betaEstimate } from "@/lib/dcf/beta";
 import { growthOutlook, marginOutlook } from "@/lib/dcf/profile";
 import { big, pct } from "@/lib/format";
-import type { Assumptions } from "@/lib/dcf/types";
+import type { Assumptions, CompanyData } from "@/lib/dcf/types";
 
 function Group({
   title,
@@ -33,6 +35,37 @@ function Group({
       </div>
       {children}
     </section>
+  );
+}
+
+/** Where the default beta comes from: the stock's own, its industry's, and the blend. */
+function BetaWorking({ c, used }: { c: CompanyData; used: number }) {
+  const b = useMemo(() => betaEstimate(c), [c]);
+  const { own, industry } = b;
+  const rows: [label: string, value: number | null, note: string][] = [
+    ["Yahoo, 5 yrs", b.raw, own?.months || b.raw == null ? "not used" : `weight ${pct(own!.weight, 0)}`],
+    ...(own?.months ? [[`Own, ${own.months >= 120 ? "10 yrs" : `${own.months} months`}`, own.beta, `weight ${pct(own.weight, 0)}`] as [string, number, string]] : []),
+    [industry.row ? "Industry" : "Average US company", industry.beta, own ? `weight ${pct(1 - own.weight, 0)}` : "no price history"],
+    ["Model's beta", b.beta, "blended"],
+  ];
+  return (
+    <div className="mb-2 rounded-[3px] bg-sunk px-2.5 py-2 text-[11.5px]">
+      <dl className="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-0.5">
+        {rows.map(([label, value, note], i) => (
+          <div key={label} className={clsx("contents", i === rows.length - 1 ? "font-semibold text-ink" : "text-muted")}>
+            <dt>{label}</dt>
+            <dd className="num text-right">{value == null ? "–" : value.toFixed(2)}</dd>
+            <dd className="text-right font-normal text-faint">{note}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-1.5 leading-snug text-faint">
+        {industry.row
+          ? `Industry: ${industry.row}, ${industry.firms} US companies, ${industry.ownDebt ? "adjusted for this company's debt" : "with the industry's usual debt"}. `
+          : "Its industry isn't in the table. "}
+        {BETA_SOURCE}. The blend then moves a quarter of the way to 1.{Math.abs(used - b.beta) > 0.005 && ` You are using your own beta of ${used.toFixed(2)}.`}
+      </p>
+    </div>
   );
 }
 
@@ -122,6 +155,7 @@ export function AssumptionsPanel() {
         <Field label="Risk-free rate" unit="pct" min={0} max={0.08} step={0.0005} decimals={2} {...f("riskFreeRate")} info="riskFreeRate" tour="riskFreeRate" />
         <Field label="Equity risk premium" unit="pct" min={0.02} max={0.09} step={0.0005} decimals={2} {...f("equityRiskPremium")} info="equityRiskPremium" tour="equityRiskPremium" />
         <Field label="Beta" unit="num" min={0.3} max={2.5} step={0.01} decimals={2} {...f("beta")} info="beta" tour="beta" />
+        <BetaWorking c={c} used={a.beta} />
         {!T.eq && (
           <>
             <Field label="Pre-tax cost of debt" unit="pct" min={0.01} max={0.15} step={0.0005} decimals={2} {...f("preTaxCostOfDebt")} info="preTaxCostOfDebt" tour="preTaxCostOfDebt" />
