@@ -3,7 +3,9 @@ import type { HistoricalYear, TtmData } from "@/lib/dcf/types";
 /**
  * Fills holes in the SEC data from Yahoo's statements (pure, no network). The SEC's data feed
  * sometimes misses a filing or a line: TSMC's 2025 report, Duke's last two quarters, J&J's
- * operating income. SEC figures always win where they exist.
+ * operating income. A figure the company files as such always wins. Debt, cash, depreciation and
+ * the like are pieced together from several labels, so where the pieces are clearly incomplete
+ * against Yahoo's total, the total is used. The margins come from a check of 212 companies.
  */
 export type YahooRow = Record<string, unknown>;
 export interface YahooStatements {
@@ -85,6 +87,8 @@ const LABEL = {
   rnd: "research and development",
   dividendsPaid: "dividends",
   totalDebt: "debt",
+  cash: "cash and investments",
+  minorityInterest: "minority interest",
 } as const;
 type Fillable = keyof typeof LABEL;
 
@@ -98,7 +102,34 @@ export interface Filled {
   ttmFromYahoo: boolean;
 }
 
-export function fillFromYahoo(sec: HistoricalYear[], secTtm: TtmData | null, y: YahooStatements, financial: boolean): Filled {
+/** Whether our figure is clearly not the whole line, judged against Yahoo's total for it. */
+function incomplete(k: Fillable, have: number, v: number, s: HistoricalYear, y: HistoricalYear, industry: string): boolean {
+  const small = 0.01 * (s.totalAssets ?? s.revenue ?? 0);
+  if (Math.abs(v - have) <= small) return false;
+  const revenue = s.revenue ?? Infinity;
+  switch (k) {
+    case "totalDebt": // `v` is without leases; ours may include some of them
+      return have < v * 0.85 || have > (v + (y.leaseLiabilities ?? 0)) * 1.08;
+    case "cash": // a health insurer's long-term investments back its claims
+      return /healthcare plans/i.test(industry) ? have > v : have < v * 0.95;
+    case "minorityInterest": // redeemable stakes sit outside equity, under other labels
+      return have >= 0 && v > have * 1.25;
+    case "depreciation": // but not a film library's or a rental fleet's cost
+      return have < v * 0.8 && v < revenue * 0.3;
+    case "capex": // car makers' figure includes cars they lease out
+      return have < v * 0.5 && !/auto manufacturers/i.test(industry);
+    case "operatingIncome": {
+      // Some companies tag the sum of their segments, before head-office costs (Disney).
+      if (s.pretaxIncome == null) return false;
+      const implied = s.pretaxIncome + Math.abs(s.interestExpense ?? y.interestExpense ?? 0);
+      return have > v * 1.1 && v > 0 && have > implied * 1.1 && Math.abs(v - implied) < 0.05 * Math.abs(implied);
+    }
+    default:
+      return false;
+  }
+}
+
+export function fillFromYahoo(sec: HistoricalYear[], secTtm: TtmData | null, y: YahooStatements, financial: boolean, industry = ""): Filled {
   const annual = y.annual.map(yahooYear).filter((x) => x != null);
   const last = sec.at(-1);
   const match = last && annual.find((x) => samePeriod(x.periodEnd, last.periodEnd));
@@ -108,7 +139,7 @@ export function fillFromYahoo(sec: HistoricalYear[], secTtm: TtmData | null, y: 
 
   const lines = new Set<string>();
   // A bank has no operating income, and its debt is part of its business.
-  const keys = (Object.keys(LABEL) as Fillable[]).filter((k) => !financial || !["operatingIncome", "totalDebt", "interestExpense", "capex", "rnd"].includes(k));
+  const keys = (Object.keys(LABEL) as Fillable[]).filter((k) => !financial || !["operatingIncome", "totalDebt", "interestExpense", "capex", "rnd", "cash"].includes(k));
   const fill = <T extends HistoricalYear>(s: T, from: HistoricalYear | undefined, note: boolean): T => {
     if (!from) return s;
     const out = { ...s };
@@ -116,9 +147,7 @@ export function fillFromYahoo(sec: HistoricalYear[], secTtm: TtmData | null, y: 
       const v = from[k];
       if (v == null) continue;
       const have = s[k];
-      // Debt tags can cover only part of the borrowings, which makes a company look safer than it is.
-      const partial = k === "totalDebt" && have != null && have < v * 0.5 && v - have > 0.02 * (s.totalAssets ?? s.revenue ?? Infinity);
-      if (have != null && !partial) continue;
+      if (have != null && !incomplete(k, have, v, s, from, industry)) continue;
       out[k] = v;
       if (note && v !== 0) lines.add(LABEL[k]);
     }
@@ -183,7 +212,7 @@ export function fillFromYahoo(sec: HistoricalYear[], secTtm: TtmData | null, y: 
     const at = ttm;
     const flows = trailing.find((x) => samePeriod(x.periodEnd, at.flowsEnd ?? at.periodEnd));
     const sheet = quarters.find((x) => samePeriod(x.periodEnd, at.periodEnd));
-    if (flows || sheet) ttm = fill(at, { ...(flows ?? blank(at)), totalDebt: sheet?.totalDebt ?? null }, true);
+    if (flows || sheet) ttm = fill(at, { ...(flows ?? blank(at)), totalDebt: sheet?.totalDebt ?? null, leaseLiabilities: sheet?.leaseLiabilities ?? null, cash: sheet?.cash ?? null, minorityInterest: sheet?.minorityInterest ?? null }, true);
   }
   return { historicals, ttm, lines: [...lines], years, ttmFromYahoo };
 }

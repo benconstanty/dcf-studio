@@ -6,6 +6,7 @@ import {
   BANK_REVENUE,
   cashAndInvestmentsAt,
   consistentRevenue,
+  DA_SUM,
   financingLeasesAt,
   fiscalYearOf,
   instantAt,
@@ -13,6 +14,7 @@ import {
   latestQuarterEnd,
   operatingLeasesAt,
   pick,
+  PRETAX_SUM,
   reportingCurrency,
   SGA_SUM,
   totalDebtAt,
@@ -42,7 +44,7 @@ const TAGS = {
   pretaxIncome: [
     "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
     "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
-    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesDomestic",
+    PRETAX_SUM,
     "ifrs-full:ProfitLossBeforeTax",
   ],
   incomeTax: ["IncomeTaxExpenseBenefit", "ifrs-full:IncomeTaxExpenseContinuingOperations"],
@@ -51,6 +53,7 @@ const TAGS = {
     "DepreciationDepletionAndAmortization",
     "DepreciationAmortizationAndAccretionNet",
     "DepreciationAndAmortization",
+    DA_SUM,
     "Depreciation",
     "ifrs-full:DepreciationAndAmortisationExpense",
   ],
@@ -149,6 +152,11 @@ export function parseFacts(raw: Facts, years = 10): ParsedFacts {
   ) as Record<keyof typeof TAGS, Map<string, number>>;
   const { values: revenueByYear, growth: revenueGrowth } = consistentRevenue(facts, TAGS.revenue, currency);
   s.revenue = revenueByYear;
+  for (const [end, tax] of s.incomeTax) if (!s.pretaxIncome.has(end) && s.netIncome.has(end)) s.pretaxIncome.set(end, s.netIncome.get(end)! + tax);
+  // Shareholders' equity without the partners' share, when only the combined total is tagged (AT&T).
+  const parentEquity = pick(facts, ["StockholdersEquity", "ifrs-full:EquityAttributableToOwnersOfParent"], "instant", currency);
+  const parentOnly = (end: string, equity: number | null, minority: number | null, own: number | null) =>
+    own ?? (equity != null && !parentEquity.has(end) ? equity - (minority ?? 0) : equity);
   const dilutedFacts = annualFacts(
     unitPoints(facts, "us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding", "shares") ??
       unitPoints(facts, "ifrs-full", "AdjustedWeightedAverageShares", "shares") ??
@@ -162,7 +170,8 @@ export function parseFacts(raw: Facts, years = 10): ParsedFacts {
     (end: string): Reader =>
     (tag) => {
       if (!annual.has(tag)) annual.set(tag, pick(facts, [tag], "instant", currency));
-      return annual.get(tag)!.get(end) ?? null;
+      // Some year-end balances are tagged only in the next 10-Q, as the comparison (Nvidia's bonds).
+      return annual.get(tag)!.get(end) ?? instantAt(allPoints(facts, [tag], currency), end);
     };
 
   const ends = [...s.revenue.keys()].sort().slice(-years);
@@ -216,7 +225,7 @@ export function parseFacts(raw: Facts, years = 10): ParsedFacts {
     capex: g(s.capex, end),
     sbc: g(s.sbc, end),
     ...balance(annualAt(end)),
-    equity: g(s.equity, end),
+    equity: parentOnly(end, g(s.equity, end), g(s.minority, end), g(parentEquity, end)),
     minorityInterest: g(s.minority, end),
     ...extras(end),
   }));
@@ -299,7 +308,7 @@ export function parseFacts(raw: Facts, years = 10): ParsedFacts {
           depreciation: flow("depreciation", lastFy.depreciation),
           capex: flow("capex", lastFy.capex),
           sbc: flow("sbc", lastFy.sbc),
-          equity: inst("equity", lastFy.equity),
+          equity: parentOnly(asOf, instantAt(pts("equity"), asOf), instantAt(pts("minority"), asOf), instantAt(allPoints(facts, TAGS.equity.filter((t) => !t.includes("Including")), currency), asOf)) ?? lastFy.equity,
           minorityInterest: inst("minority", lastFy.minorityInterest),
         };
       }

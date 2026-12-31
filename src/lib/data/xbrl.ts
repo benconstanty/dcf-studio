@@ -135,7 +135,7 @@ export function withBankRevenue(facts: Facts, currency: string): Facts {
   const other = new Map(non.map((p) => [key(p), p.val]));
   const points = nii.flatMap((p) => (other.has(key(p)) ? [{ ...p, val: p.val + other.get(key(p))! }] : []));
   const [tax, name] = BANK_REVENUE.split(":");
-  return points.length ? { ...facts, [tax]: { [name]: { units: { [currency]: points } } } } : facts;
+  return points.length ? { ...facts, [tax]: { ...facts[tax], [name]: { units: { [currency]: points } } } } : facts;
 }
 
 /** Marketing plus general and administrative costs, for companies that report the two on separate lines. */
@@ -151,7 +151,27 @@ function withSga(facts: Facts, currency: string): Facts {
   const [tax, name] = SGA_SUM.split(":");
   return points.length ? { ...facts, [tax]: { ...facts[tax], [name]: { units: { [currency]: points } } } } : facts;
 }
-export const withDerived = (facts: Facts, currency: string) => withSga(withBankRevenue(facts, currency), currency);
+
+/** Adds two tags fact by fact, matched on period and filing. */
+function withSum(facts: Facts, name: string, a: string, b: string, currency: string): Facts {
+  const x = unitPoints(facts, "us-gaap", a, currency);
+  const y = unitPoints(facts, "us-gaap", b, currency);
+  if (!x || !y) return facts;
+  const key = (p: FactPoint) => [p.start, p.end, p.form, p.filed].join("|");
+  const other = new Map(y.map((p) => [key(p), p.val]));
+  const points = x.flatMap((p) => (other.has(key(p)) ? [{ ...p, val: p.val + other.get(key(p))! }] : []));
+  const [tax, tag] = name.split(":");
+  return points.length ? { ...facts, [tax]: { ...facts[tax], [tag]: { units: { [currency]: points } } } } : facts;
+}
+/** US plus foreign pre-tax income, for companies that give no total (McDonald's, Oracle). */
+export const PRETAX_SUM = "derived:DomesticPlusForeignPretaxIncome";
+/** Depreciation plus amortisation of intangibles, for companies that list them apart (AbbVie, Danaher). */
+export const DA_SUM = "derived:DepreciationPlusAmortization";
+export function withDerived(facts: Facts, currency: string): Facts {
+  const f = withSga(withBankRevenue(facts, currency), currency);
+  const p = "IncomeLossFromContinuingOperationsBeforeIncomeTaxes";
+  return withSum(withSum(f, PRETAX_SUM, `${p}Domestic`, `${p}Foreign`, currency), DA_SUM, "Depreciation", "AmortizationOfIntangibleAssets", currency);
+}
 
 /** The currency with the most facts under the revenue tags: some issuers add a US dollar translation. */
 export function reportingCurrency(facts: Facts, tags: string[]): string {
@@ -213,11 +233,7 @@ export function consistentRevenue(facts: Facts, tags: string[], currency: string
   if (!latest) return { values: new Map<string, number>(), growth: new Map<string, number>() };
 
   const current = series.filter((x) => x.s.has(latest));
-  let main = current[0];
-  // `Revenues` can hold one part of the total: contract or regulated revenue can't exceed the whole.
-  if (main.tag === "Revenues")
-    for (const x of current)
-      if (/ExcludingAssessedTax$|^RegulatedAndUnregulated/.test(x.tag) && x.s.get(latest)! > main.s.get(latest)! * 1.02) main = x;
+  const main = current[0];
 
   const values = new Map(main.s);
   const source = new Map([...main.s.keys()].map((end) => [end, main]));
@@ -225,7 +241,11 @@ export function consistentRevenue(facts: Facts, tags: string[], currency: string
     if (x === main) continue;
     const both = [...x.s.keys()].filter((end) => main.s.has(end));
     if (both.some((end) => Math.abs(x.s.get(end)! / main.s.get(end)! - 1) > 0.03)) continue;
-    for (const [end, v] of x.s) if (!values.has(end)) (values.set(end, v), source.set(end, x));
+    for (const [end, v] of x.s) {
+      if (values.has(end)) continue;
+      values.set(end, v);
+      source.set(end, x);
+    }
   }
 
   // Keep the unbroken run up to the latest year: growth across a missing year means nothing.
@@ -278,10 +298,14 @@ const DEBT_WITH_LEASES = ["LongTermDebtAndCapitalLeaseObligations", "LongTermDeb
  * are absent, because those already include them.
  */
 export function totalDebtAt(read: Reader): number | null {
+  const stated = read("DebtLongtermAndShorttermCombinedAmount");
+  if (stated != null) return stated;
   const noncurrent = firstOf(read, NONCURRENT_DEBT);
   const allLongTerm = read("LongTermDebt");
   const currentLtd = firstOf(read, CURRENT_LTD);
-  const borrowings = firstOf(read, SHORT_BORROWINGS);
+  const short0 = firstOf(read, SHORT_BORROWINGS);
+  // Some issuers put the same current debt under both tags (IBM, ICE).
+  const borrowings = short0 != null && currentLtd != null && Math.abs(short0 - currentLtd) <= 0.01 * currentLtd ? 0 : short0;
   const allCurrent = read("DebtCurrent");
 
   if (noncurrent == null && allLongTerm == null) {
@@ -294,7 +318,8 @@ export function totalDebtAt(read: Reader): number | null {
   // Borrowings beyond the current portion of long-term debt.
   const short = borrowings ?? (allCurrent != null && currentLtd != null ? Math.max(0, allCurrent - currentLtd) : 0);
   if (noncurrent == null) return allLongTerm! + short;
-  const current = Math.max(allCurrent ?? 0, (currentLtd ?? 0) + (borrowings ?? 0));
+  // `DebtCurrent` is the whole of current debt; commercial paper beside it may be counted as long term.
+  const current = allCurrent != null ? Math.max(allCurrent, currentLtd ?? 0) : (currentLtd ?? 0) + (borrowings ?? 0);
   const total = noncurrent + current;
   // Notes on a line of their own can sit outside the balance-sheet tags but inside `LongTermDebt`.
   return allLongTerm != null && allLongTerm + short > total * 1.05 ? allLongTerm + short : total;

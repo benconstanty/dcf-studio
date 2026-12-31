@@ -7,6 +7,8 @@ import { attachYearEndPrices, splitFactorSince } from "./enrich";
 import { depositaryRatio, reconcileShares, splitLabel } from "./shares";
 import { fillFromYahoo, yahooYear } from "./yahoo-fill";
 
+const VALUE_LINES = new Set(["operating income", "pre-tax income", "net income", "debt", "cash and investments", "minority interest"]);
+
 export async function getCompany(ticker: string): Promise<CompanyData> {
   const t = ticker.trim().toUpperCase();
   const warnings: string[] = [];
@@ -43,7 +45,7 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
       warnings.push(
         secError
           ? `SEC filings unavailable (${secError}${/403/.test(secError) ? "; set SEC_USER_AGENT with a contact email in Vercel" : ""}), so history comes from Yahoo and covers fewer years.`
-          : "No SEC filings for this ticker, so history comes from Yahoo Finance and covers fewer years.",
+          : "The SEC has no financial statements for this ticker in its data, so history comes from Yahoo Finance and covers fewer years.",
       );
     } else {
       warnings.push(
@@ -92,10 +94,13 @@ export async function getCompany(ticker: string): Promise<CompanyData> {
   let ttm = e?.ttm ?? null;
   const statements = ok(yahoo);
   if (e?.historicals.length && statements) {
-    const f = fillFromYahoo(historicals, ttm, statements, financial);
+    const f = fillFromYahoo(historicals, ttm, statements, financial, m?.industry);
     ({ historicals, ttm } = f);
-    if (f.lines.length || f.years.length || f.ttmFromYahoo) sources.push("Yahoo Finance (gaps in the SEC data)");
-    if (f.lines.length) warnings.push(`The SEC data doesn't give a company total for ${new Intl.ListFormat("en").format(f.lines)}, so Yahoo Finance's figure is used.`);
+    const filled = [...f.lines, ...(f.years.length || f.ttmFromYahoo ? ["periods the SEC data lacks"] : [])];
+    if (filled.length) sources.push(`Yahoo Finance (${filled.join(", ")})`);
+    // Only the lines that move the valuation deserve a warning.
+    const key = f.lines.filter((l) => VALUE_LINES.has(l));
+    if (key.length) warnings.push(`The SEC data has no complete figure for ${new Intl.ListFormat("en").format(key)}, so Yahoo Finance's is used.`);
     if (f.years.length || f.ttmFromYahoo)
       warnings.push(`The SEC's data feed is behind for this company, so ${[...f.years.map((y) => `fiscal ${y}`), ...(f.ttmFromYahoo ? ["the trailing twelve months"] : [])].join(" and ")} ${f.years.length + Number(f.ttmFromYahoo) > 1 ? "come" : "comes"} from Yahoo Finance.`);
     if (!financial && f.lines.includes("debt") && /auto manufacturers|farm & heavy/i.test(m?.industry ?? ""))
