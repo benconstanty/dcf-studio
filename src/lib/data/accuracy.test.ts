@@ -70,6 +70,10 @@ describe("pieced-together lines", () => {
     expect(p.historicals[0].dilutedShares).toBeCloseTo(717.2e6, 0);
     expect(p.dilutive!.reportedDilution).toBeCloseTo(3e6, 0);
   });
+  it("uses the basic share count when it is the only one filed (Exxon)", () => {
+    const f = { "us-gaap": { ...facts({ Revenues: [fy(2025, 324)] })["us-gaap"], ...facts({ WeightedAverageNumberOfSharesOutstandingBasic: [fy(2025, 4305e6)] }, "shares")["us-gaap"] } };
+    expect(parseFacts(f).historicals[0].dilutedShares).toBe(4305e6);
+  });
   it("finds equity filed only as a total (Novo Nordisk)", () => {
     const f = facts({ Revenue: [fy(2025, 309)], Equity: [["2025-12-31", 194]] }, "DKK", "ifrs-full");
     expect(parseFacts(f).historicals[0].equity).toBe(194);
