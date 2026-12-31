@@ -45,7 +45,7 @@ const CONTRACT = ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenu
 /** Tags in order of preference for each line. */
 const FLOWS: Record<string, string[]> = {
   operatingIncome: ["OperatingIncomeLoss"],
-  netIncome: ["NetIncomeLoss"],
+  netIncome: ["NetIncomeLoss", "ProfitLoss"],
   grossProfit: ["GrossProfit"],
   cfo: ["NetCashProvidedByUsedInOperatingActivities"],
   capex: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],
@@ -100,7 +100,10 @@ async function loadSet(def: IndustryDef, ciks: Set<number>, now: Date) {
   const order = def.financial ? ["RevenuesNetOfInterestExpense", "bank", "Revenues", ...CONTRACT] : ["Revenues", ...CONTRACT];
   const revenueTags = (period: string): [Promise<Fact[]>[], number[]] => {
     const y = Number(period.slice(0, 4));
-    const use = order.flatMap((t, id) => (CONTRACT.includes(t) && (y < 2017 || bank) ? [] : [{ id, load: t === "bank" ? bankRevenue(period) : frame(t, period) }]));
+    // Before the 2018 revenue standard, "Revenues" and "SalesRevenueNet" were both the total, and most companies
+    // then moved to a contract tag. Outside finance the old total may pair with whatever replaced it.
+    const old = (t: string) => !def.financial && t === "Revenues" && y <= 2017;
+    const use = order.flatMap((t, id) => (CONTRACT.includes(t) && (y < 2017 || bank) ? [] : [{ id: old(t) ? LEGACY_TAG : id, load: t === "bank" ? bankRevenue(period) : frame(t, period) }]));
     if (y <= 2018) use.push({ id: LEGACY_TAG, load: frame("SalesRevenueNet", period) });
     return [use.map((u) => u.load), use.map((u) => u.id)];
   };
